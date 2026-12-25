@@ -1,7 +1,8 @@
 // RENDERER. For each throw: (1) add its stamps into a "field" texture, so close drops fuse
 // like liquid; (2) turn the field into paint on top of the canvas, dragging wet paint
 // outward and mixing colours, except where a mask covers the canvas; (3) light the paint
-// relief for display. The finished picture so far is one texture (`base`).
+// relief for display. There are two surfaces to paint on: the canvas, and the tape and
+// stencils lying on it. Each keeps its finished picture so far in one texture (`base`).
 'use strict';
 function makeRenderer(canvas) {
   const gl = canvas.getContext('webgl2', { antialias: false, preserveDrawingBuffer: true });
@@ -41,7 +42,7 @@ function makeRenderer(canvas) {
 
   // Paint: rgb = colour in linear light, a = paint height.
   const paint = compile(FULL, `
-    in vec2 uv; out vec4 o; uniform sampler2D base,field,mask; uniform vec3 colour; uniform vec2 px,centre; uniform float aspect,core,visc,seed;
+    in vec2 uv; out vec4 o; uniform sampler2D base,field,mask; uniform float only; uniform vec3 colour; uniform vec2 px,centre; uniform float aspect,core,visc,seed;
     ${NOISE}
     void main(){
       float f=texture(field,uv).r;
@@ -56,30 +57,35 @@ function makeRenderer(canvas) {
       float had=smoothstep(.05,.35,wet.a);
       float m=had*smoothstep(.45,.85,st)*.75*smoothstep(core*2.2,core*.2,dist)+had*.06;
       vec3 mixd=exp(mix(log(colour+.004),log(wet.rgb+.004),m))-.004;            // mixes like pigment (multiplicative), not like light
-      float h=sqrt(clamp(f-T,0.,2.2))*mix(.42,.8,visc);                          // rounded, domed edge
+      float h=sqrt(clamp(f-T,0.,2.2))*mix(.22,1.5,visc);                         // rounded edge: a film when runny, a relief when thick
       h*=1.+.22*(st-.5)*smoothstep(0.,1.2,f);
-      cov*=1.-texture(mask,uv).r; // tape and stencils keep the canvas clean
-      float thin=mix(.94,1.,smoothstep(T,T+.25,f));
+      float covered=texture(mask,uv).r; cov*=mix(1.-covered,covered,only); // on the canvas: beside tape and stencils; on the masks: only there
+      float thin=mix(mix(.8,.99,sqrt(visc)),1.,smoothstep(T,T+mix(.7,.2,sqrt(visc)),f)); // runny paint lets the ground show through
       o=vec4(mix(old.rgb,mix(old.rgb,mixd,thin),cov),mix(old.a,h+old.a*.35,cov));}`);
 
   const show = compile(FULL, `
-    in vec2 uv; out vec4 o; uniform sampler2D base; uniform vec2 px; uniform float aspect; uniform vec3 L,V;
+    in vec2 uv; out vec4 o; uniform sampler2D base,top,cover; uniform vec2 px; uniform float aspect,masked; uniform vec3 L,V;
     ${NOISE}
     float weave(vec2 p){p*=150.;return (sin(p.x*3.14159)*sin(p.y*3.14159))*.18+.35*noise(p*vec2(.35,2.))+.35*noise(p*vec2(2.,.35));}
-    float H(vec2 u){float a=texture(base,u).a;return a*.0075+weave(vec2(u.x*aspect,u.y))*.0011*exp(-a*2.2);}
+    // Tape and stencils (top) lie over the canvas (base) and carry their own paint.
+    float on(vec2 u){return masked*texture(cover,u).r;}
+    float paint(vec2 u){return mix(texture(base,u).a,texture(top,u).a,on(u));}
+    float H(vec2 u){float a=paint(u),k=on(u);return a*.0075+k*.0016+weave(vec2(u.x*aspect,u.y))*.0011*exp(-a*2.2)*(1.-k*.85);}
     void main(){
-      vec4 c=texture(base,uv); vec2 e=px*1.;
+      float k=on(uv); vec4 low=texture(base,uv), up=texture(top,uv), c=mix(low,vec4(mix(low.rgb,up.rgb,mix(.9,1.,smoothstep(0.,.1,up.a))),up.a),k); vec2 e=px*1.;
       vec3 n=normalize(vec3((H(uv-vec2(e.x,0))-H(uv+vec2(e.x,0)))/(2.*e.y),(H(uv-vec2(0,e.y))-H(uv+vec2(0,e.y)))/(2.*e.y),1.));
       vec3 h=normalize(L+V); // light and eye are given in canvas space, so the shine moves as the canvas turns
       float wetness=smoothstep(.02,.25,c.a), dif=max(dot(n,L),0.)/.707;
-      float sh=smoothstep(0.,.5,texture(base,uv+vec2(-.0022/aspect,.003)).a-c.a)*.28;      // soft shadow beside thick paint
+      vec2 su=uv+vec2(-.0022/aspect,.003); float sh=smoothstep(0.,.5,paint(su)+on(su)*.5-c.a-k*.5)*.28;      // soft shadow beside thick paint
       vec3 col=c.rgb*mix(1.,dif,.62)*(1.-sh);
       vec3 rf=reflect(-V,n);
       float win=smoothstep(.12,.2,rf.x*-1.)*smoothstep(.75,.55,-rf.x)*smoothstep(.2,.3,rf.y)*smoothstep(.85,.7,rf.y); // studio window
       col+=wetness*(pow(max(dot(n,h),0.),90.)*.35+win*.16);
       o=vec4(pow(clamp(col,0.,1.),vec3(1./2.2)),1);}`);
 
-  let W = 0, H = 0, field, tex = [], base, cur;
+  const fill = compile(FULL, `in vec2 uv; out vec4 o; uniform sampler2D src; void main(){o=vec4(pow(texture(src,uv).rgb,vec3(2.2)),0);}`);
+
+  let W = 0, H = 0, field; const surfaces = [];
   const smooth = () => { for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); };
   const copy = (from, to) => {
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from.f); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, to.f);
@@ -99,26 +105,57 @@ function makeRenderer(canvas) {
   const bind = (prog, name, unit, t) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(prog.u[name], unit); };
   const wipe = (t, bg) => { gl.bindFramebuffer(gl.FRAMEBUFFER, t.f); gl.clearColor(...linear(bg), 0); gl.clear(gl.COLOR_BUFFER_BIT); };
 
-  const api = {
+  const loadTexture = (source, internal, format) => {
+    const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    if (source) gl.texImage2D(gl.TEXTURE_2D, 0, internal, format, gl.UNSIGNED_BYTE, source);
+    else gl.texImage2D(gl.TEXTURE_2D, 0, internal, 1, 1, 0, format, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); smooth(); return t;
+  };
+  const drop = s => { gl.deleteTexture(s.t); gl.deleteFramebuffer(s.f); };
+  const paper = () => target(gl.RGBA16F, gl.RGBA);
+
+  // Something to paint on. `only` = 1 paints just the masked area, 0 just the area around it.
+  function surface(only) {
+    let base, tex = [], cur;
+    const ready = () => { if (!base) { base = paper(); tex = [paper(), paper()]; cur = base; } };
+    const me = {
+      get picture() { return cur.t; },
+      free() { for (const t of [base, ...tex]) if (t) drop(t); base = cur = undefined; tex = []; },
+      clear(bg) { ready(); wipe(base, bg); cur = base; },
+      fill(source) { // start from an image
+        ready(); const t = loadTexture(source, gl.RGBA, gl.RGBA); full(fill, base.f); bind(fill, 'src', 0, t); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.deleteTexture(t); cur = base;
+      },
+      // Copies of the finished picture, so that a change to a late layer need not redraw early ones.
+      snapshot() { const s = paper(); copy(base, s); return s; },
+      restore(s) { copy(s, base); cur = base; },
+      begin() { cur = base; },
+      // Draw one throw at animation time `now` over the current picture.
+      layer(t, b, g, now, mask) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, field.f); gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.useProgram(stamp.p); gl.uniform1f(stamp.u.aspect, aspect); gl.uniform1f(stamp.u.minR, .8 / H); gl.uniform1f(stamp.u.now, now);
+        gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.bindVertexArray(g.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, g.n); gl.disable(gl.BLEND);
+        const dst = cur === tex[0] ? tex[1] : tex[0]; full(paint, dst.f);
+        bind(paint, 'base', 0, cur.t); bind(paint, 'field', 1, field.t); bind(paint, 'mask', 2, mask);
+        gl.uniform3fv(paint.u.colour, linear(t.colour)); gl.uniform2f(paint.u.px, 1 / W, 1 / H); gl.uniform2f(paint.u.centre, b.cx, b.cy); gl.uniform1f(paint.u.only, only);
+        gl.uniform1f(paint.u.aspect, aspect); gl.uniform1f(paint.u.core, b.core); gl.uniform1f(paint.u.visc, t.visc); gl.uniform1f(paint.u.seed, t.seed % 97);
+        gl.drawArrays(gl.TRIANGLES, 0, 3); cur = dst;
+      },
+      bake() { // keep the current picture as the finished base
+        if (cur === base) return;
+        const i = tex.indexOf(cur), old = base; base = cur; tex[i] = old; cur = base;
+      },
+    };
+    surfaces.push(me); return me;
+  }
+
+  return {
     get width() { return W; }, get height() { return H; }, get aspect() { return aspect; },
-    maxSize: gl.getParameter(gl.MAX_TEXTURE_SIZE),
-    resize(w, h) {
+    maxSize: gl.getParameter(gl.MAX_TEXTURE_SIZE), surface, drop,
+    resize(w, h) { // surfaces lose their picture and get new textures when next used
       W = canvas.width = w; H = canvas.height = h; aspect = w / h;
-      for (const t of [field, base, ...tex]) if (t) { gl.deleteTexture(t.t); gl.deleteFramebuffer(t.f); }
-      field = target(gl.R16F, gl.RED); base = target(gl.RGBA16F, gl.RGBA); tex = [target(gl.RGBA16F, gl.RGBA), target(gl.RGBA16F, gl.RGBA)];
-      cur = base;
+      if (field) drop(field); field = target(gl.R16F, gl.RED); surfaces.forEach(s => s.free());
     },
-    clear(bg) { wipe(base, bg); cur = base; },
-    // Copies of the finished picture, so that a change to a late layer need not redraw early ones.
-    snapshot() { const s = target(gl.RGBA16F, gl.RGBA); copy(base, s); return s; },
-    restore(s) { copy(s, base); cur = base; },
-    drop(s) { gl.deleteTexture(s.t); gl.deleteFramebuffer(s.f); },
-    maskTexture(source) { // white = covered; null = nothing covered
-      const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-      if (source) gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, source);
-      else gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 1, 1, 0, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(1));
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); smooth(); return t;
-    },
+    maskTexture: source => loadTexture(source, gl.R8, gl.RED), // white = covered; null = nothing covered
     freeMask(t) { gl.deleteTexture(t); },
     destroy() { gl.getExtension('WEBGL_lose_context')?.loseContext(); },
     upload(b) { // stamps of one burst to the GPU
@@ -131,27 +168,11 @@ function makeRenderer(canvas) {
       return { vao, buf, n: b.stamps.length };
     },
     free(g) { if (g) { gl.deleteVertexArray(g.vao); gl.deleteBuffer(g.buf); } },
-    begin() { cur = base; },
-    // Draw one throw at animation time `now` over the current picture.
-    layer(t, b, g, now, mask) {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, field.f); gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.useProgram(stamp.p); gl.uniform1f(stamp.u.aspect, aspect); gl.uniform1f(stamp.u.minR, .8 / H); gl.uniform1f(stamp.u.now, now);
-      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.bindVertexArray(g.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, g.n); gl.disable(gl.BLEND);
-      const dst = cur === tex[0] ? tex[1] : tex[0]; full(paint, dst.f);
-      bind(paint, 'base', 0, cur.t); bind(paint, 'field', 1, field.t); bind(paint, 'mask', 2, mask);
-      gl.uniform3fv(paint.u.colour, linear(t.colour)); gl.uniform2f(paint.u.px, 1 / W, 1 / H); gl.uniform2f(paint.u.centre, b.cx, b.cy);
-      gl.uniform1f(paint.u.aspect, aspect); gl.uniform1f(paint.u.core, b.core); gl.uniform1f(paint.u.visc, t.visc); gl.uniform1f(paint.u.seed, t.seed % 97);
-      gl.drawArrays(gl.TRIANGLES, 0, 3); cur = dst;
-    },
-    bake() { // keep the current picture as the finished base
-      if (cur === base) return;
-      const i = tex.indexOf(cur), old = base; base = cur; tex[i] = old; cur = base;
-    },
-    // light and eye: unit vectors in canvas space (x right, y up, z out of the canvas)
-    present(light, eye) {
-      full(show, null); bind(show, 'base', 0, cur.t);
-      gl.uniform2f(show.u.px, 1 / W, 1 / H); gl.uniform1f(show.u.aspect, aspect); gl.uniform3fv(show.u.L, light); gl.uniform3fv(show.u.V, eye); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    // light and eye: unit vectors in canvas space (x right, y up, z out of the canvas).
+    // `top` and `cover` are the painted masks and where they lie; leave them out when there are none.
+    present(light, eye, canvasSurface, top, cover) {
+      full(show, null); bind(show, 'base', 0, canvasSurface.picture); bind(show, 'top', 1, (top ?? canvasSurface).picture); bind(show, 'cover', 2, cover ?? canvasSurface.picture);
+      gl.uniform1f(show.u.masked, top ? 1 : 0); gl.uniform2f(show.u.px, 1 / W, 1 / H); gl.uniform1f(show.u.aspect, aspect); gl.uniform3fv(show.u.L, light); gl.uniform3fv(show.u.V, eye); gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
   };
-  return api;
 }

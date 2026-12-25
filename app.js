@@ -17,26 +17,26 @@
 
   if (!R) { frame.hidden = $('hint').hidden = true; $('fail').hidden = false; }
   else {
-    const P = makePainter(R), view = makeView(frame);
+    const store = makeStore(R), P = makePainter(R, store), top = makePainter(R, store, true), view = makeView(frame); // P paints the canvas, top paints tape and stencils
     const next = { power: .6, size: .5, visc: .35, skin: .3, colour: COLOURS.Red, tapew: .06, shape: 'circle', inside: true }; // settings for the next throw or mask
     let tool = 'throw', sel = null;       // sel = id of the selected layer or mask
     let drag = null, active = [], replay = null, animateNew = false;
-    let dirty = true, repaint = true, S = 600, shownFormat = '', levelling = null;
+    let dirty = true, repaint = true, S = 600, shownFormat = '', levelling = null, onNow = [];   // onNow = masks lying on the canvas in this frame
 
     // ---------- state ----------
     const H = makeHistory(blank(), final => { dirty = true; if (final) { ui(); saveSoon(); } else values(); });
-    const layer = () => H.now.layers.find(t => t.id === sel), mask = () => H.now.masks.find(m => m.id === sel);
-    const change = (part, id, patch) => ({ ...H.now, [part]: H.now[part].map(o => o.id === id ? { ...o, ...patch } : o) });
+    const chosen = () => H.now.items.find(o => o.id === sel), layer = () => { const o = chosen(); return o?.kind === 'balloon' ? o : undefined; }, mask = () => { const o = chosen(); return o && isMask(o) ? o : undefined; };
+    const change = (id, patch) => ({ ...H.now, items: H.now.items.map(o => o.id === id ? { ...o, ...patch } : o) });
+    const append = o => { const n = H.now.count + 1; H.set({ ...H.now, count: n, items: [...H.now.items, { id: newId(), n, hidden: false, ...o }] }); };
     // Change the selected thing, or the settings for the next one.
     function tweak(patch, live) {
-      const part = layer() ? 'layers' : mask() ? 'masks' : null;
-      if (part) { const s = change(part, sel, patch); live ? H.preview(s) : H.set(s); } else { Object.assign(next, patch); ui(); }
+      if (chosen()) { const s = change(sel, patch); live ? H.preview(s) : H.set(s); } else { Object.assign(next, patch); ui(); }
     }
     let saveTimer = 0;
     function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 500); }
     function saveNow() {
       clearTimeout(saveTimer); saveTimer = 0;
-      if (!H.now.layers.length && !H.now.masks.length) return; // nothing worth keeping yet
+      if (!H.now.items.length) return; // nothing worth keeping yet
       if (active.length || replay) saveSoon();                 // save again later for a finished thumbnail
       const c = document.createElement('canvas'), k = 320 / Math.max(R.width, R.height); c.width = R.width * k; c.height = R.height * k;
       c.getContext('2d').drawImage($('gl'), 0, 0, c.width, c.height);
@@ -57,11 +57,11 @@
     }
     function setFormat() { // working resolution, about three megapixels
       const A = FORMATS[H.now.canvas.format], h = Math.round(Math.min(1500, 2100 / Math.max(A, 1)));
-      P.resize(Math.round(h * A), h); shownFormat = H.now.canvas.format; active = []; fit();
+      P.reset(); top.reset(); store.forgetMasks(); R.resize(Math.round(h * A), h); shownFormat = H.now.canvas.format; active = []; fit();
     }
     function startReplay() {
-      const list = entriesOf(H.now); if (!list.length) return;
-      select(null); active = []; P.wipe(H.now.canvas.bg);
+      const list = walk(H.now.items).entries; if (!list.length) return;
+      select(null); active = []; P.wipe([H.now.canvas.bg]); onNow = list[0].m;
       replay = { list, i: 0, at: 0, gap: clamp(26 / list.length, .1, .5) }; repaint = true; ui();
     }
     function stopReplay() { if (replay) { replay = null; dirty = true; ui(); } }
@@ -69,10 +69,10 @@
     const seconds = () => performance.now() / 1000;
     function sync() { // bring the picture in line with the project
       if (H.now.canvas.format !== shownFormat) setFormat();
-      const list = entriesOf(H.now), n = P.count + active.length;
-      const fresh = animateNew && list.length === n + 1 && P.startsWith(list) && active.every((a, i) => a.e.t === list[P.count + i].t);
+      const list = walk(H.now.items).entries, n = P.done.length + active.length;
+      const fresh = animateNew && list.length === n + 1 && P.startsWith(list) && active.every((a, i) => a.e.t === list[P.done.length + i].t);
       if (fresh) active.push({ e: list[n], at: seconds() });
-      else { active = []; P.sync(list, H.now.canvas.bg, !!sel); }
+      else { active = []; P.sync(list, [H.now.canvas.bg], !!sel); }
       frame.style.setProperty('--side', H.now.canvas.bg);
       animateNew = false; dirty = false; repaint = true;
     }
@@ -87,20 +87,25 @@
       if (active.length || repaint || drag) {
         for (const a of active) a.time = calm ? 99 : (now - a.at - FLY) / SLOW;
         while (active.length && active[0].time > P.length(active[0].e)) P.bake(active.shift().e); // finished: join the picture
-        P.animate(active); R.present(view.light, view.eye); overlay(now); repaint = false;
+        P.animate(active);
+        onNow = replay ? active.at(-1)?.e.m ?? onNow : walk(H.now.items).on;
+        if (onNow.length) { // the same bursts once more, on the tape and stencils they hit
+          top.sync(hitsOn(P.done, onNow), onNow, !!sel); top.animate(active.flatMap(a => hitsOn([a.e], onNow).map(e => ({ e, time: a.time }))));
+        }
+        R.present(view.light, view.eye, P.surface, onNow.length ? top.surface : null, onNow.length ? store.cover(onNow) : null); overlay(now); repaint = false;
       }
       requestAnimationFrame(tick);
     }
 
     // ---------- overlay: masks, aiming, flying balloon ----------
-    const radius = size => lerp(.04, .13, size) / 2 / CANVAS_M;
+    const radius = size => diameter(size) / 2 / CANVAS_M;
     function overlay(now) {
       const A = FORMATS[H.now.canvas.format], k = over.height / (1 + PAD * 2);
       ink.setTransform(1, 0, 0, 1, 0, 0); ink.clearRect(0, 0, over.width, over.height); ink.translate(PAD * k, PAD * k);
       ink.save(); ink.beginPath(); ink.rect(0, 0, A * k, k); ink.clip();
-      const shown = replay ? (active.at(-1)?.e.m ?? []) : H.now.masks.filter(m => m.on || m.id === sel);
-      for (const m of shown) sticker(m, k, A);
-      if (drag?.draft) sticker(drag.draft, k, A);
+      const m = mask(); // masks on the canvas are part of the picture; only drafts, peeled ones and outlines are drawn here
+      if (m) sticker(m, k, A, !onNow.includes(m));
+      if (drag?.draft) sticker(drag.draft, k, A, true);
       ink.restore();
       const t = layer();
       if (t) { // ring around the balloon being edited
@@ -110,8 +115,8 @@
       if (drag?.kind === 'throw') aim(k, A);
     }
     function ring(t, k, A, shift) { ink.lineDashOffset = shift; ink.beginPath(); ink.arc((t.x + A / 2) * k, t.y * k, k * lerp(.05, .11, t.size), 0, 7); ink.stroke(); }
-    function sticker(m, k, A) {
-      ink.globalAlpha = m.on === false ? .35 : .92; ink.fillStyle = m.kind === 'tape' ? '#6fa3c0' : '#d9c39a'; coverMask(ink, m, k, A); ink.globalAlpha = 1;
+    function sticker(m, k, A, filled) {
+      if (filled) { ink.globalAlpha = m.id ? .35 : .92; ink.fillStyle = MATERIAL[m.kind]; coverMask(ink, m, k, A); ink.globalAlpha = 1; }
       maskPath(ink, m, k, A); ink.lineWidth = m.id === sel ? k * .006 : k * .002; ink.strokeStyle = m.id === sel ? '#1d1a17' : '#0004'; ink.stroke();
     }
     const facing = () => view.impact([0, 0, -1]); // how a balloon flying straight into the screen meets the canvas
@@ -191,6 +196,7 @@
         return;
       }
       drag.x = x; drag.y = y; drag.px = (e.clientX - drag.sx) / S; drag.py = (e.clientY - drag.sy) / S; // pull in screen space
+      if (drag.kind === 'throw' && Math.hypot(drag.px, drag.py) >= .02) { next.power = throwOf(drag).power; values(); } // the strength slider follows the pull
       if (drag.kind === 'stencil' && next.shape === 'outline') { const q = drag.pts.at(-1); if (Math.hypot(x - q[0], y - q[1]) > .008 && drag.pts.length < 600) drag.pts.push([x, y]); }
       if (drag.kind !== 'throw') drag.draft = draft(drag);
     });
@@ -199,15 +205,14 @@
       const d = drag; drag = null; repaint = true;
       if (d.kind === 'move') H.commit();
       else if (d.kind === 'throw') toss(d);
-      else if (d.kind !== 'turn') { const m = draft(d); if (m) { const n = H.now.count + 1; H.set({ ...H.now, count: n, masks: [...H.now.masks, { ...m, id: newId(), n, on: true }] }); } }
+      else if (d.kind !== 'turn') { const m = draft(d); if (m) append(m); }
     });
     stage.addEventListener('pointercancel', () => { H.commit(); drag = null; repaint = true; });
 
     function toss(d) {
-      const n = H.now.count + 1;
       animateNew = true;
-      H.set({ ...H.now, count: n, layers: [...H.now.layers, { id: newId(), n, hidden: false, x: d.x0, y: d.y0, ...throwOf(d), size: next.size, visc: next.visc, skin: next.skin, colour: next.colour,
-        g: view.gravity, seed: Math.random() * 2 ** 31 | 0, masks: H.now.masks.filter(m => m.on).map(m => m.id) }] });
+      append({ kind: 'balloon', x: d.x0, y: d.y0, ...throwOf(d), size: next.size, visc: next.visc, skin: next.skin, colour: next.colour,
+        g: view.gravity, seed: Math.random() * 2 ** 31 | 0 });
     }
     function draft(d) { // the tape or stencil being placed
       const l = Math.hypot(d.x - d.x0, d.y - d.y0);
@@ -223,31 +228,42 @@
 
     // ---------- panels ----------
     function select(id) { H.commit(); sel = id; repaint = true; ui(); }
-    function remove(id) { const s = H.now; if (sel === id) sel = null; H.set({ ...s, layers: s.layers.filter(t => t.id !== id), masks: s.masks.filter(m => m.id !== id) }); }
+    function remove(id) { if (sel === id) sel = null; H.set({ ...H.now, items: without(H.now.items, id) }); }
+    function peel(ids) { if (ids.includes(sel)) sel = null; H.set({ ...H.now, items: [...H.now.items, { id: newId(), kind: 'peel', of: ids }] }); }
     function moveLayer(id, to) { // `to` = place in the bottom-to-top list, counted without the moved layer
-      const t = H.now.layers.find(q => q.id === id), rest = H.now.layers.filter(q => q.id !== id), i = clamp(to, 0, rest.length);
-      if (H.now.layers[i] !== t) H.set({ ...H.now, layers: [...rest.slice(0, i), t, ...rest.slice(i)] });
+      const t = H.now.items.find(q => q.id === id), rest = H.now.items.filter(q => q.id !== id), i = clamp(to, 0, rest.length);
+      if (H.now.items[i] !== t) H.set({ ...H.now, items: [...rest.slice(0, i), t, ...rest.slice(i)] });
     }
     const button = (cls, label, act, html) => { const b = document.createElement('button'); b.className = cls; b.type = 'button'; if (html) { b.innerHTML = html; b.setAttribute('aria-label', label); b.title = label; } else b.textContent = label; b.onclick = act; return b; };
-    const nameOf = o => o.kind === 'tape' ? `Tape ${o.n}` : o.kind ? `${o.shape[0].toUpperCase() + o.shape.slice(1)} ${o.n}` : `Balloon ${o.n}`;
+    const nameOf = o => o.kind === 'peel' ? `Peeled off ${o.of.map(id => nameOf(H.now.items.find(q => q.id === id))).join(', ')}` : o.kind === 'tape' ? `Tape ${o.n}` : o.kind === 'stencil' ? `${o.shape[0].toUpperCase() + o.shape.slice(1)} ${o.n}` : `Balloon ${o.n}`;
     const press = (el, on) => el.setAttribute('aria-pressed', !!on);
     const slider = (id, v, text = v) => { const i = $(id); if (+i.value !== v) i.value = v; i.parentElement.querySelector('output').textContent = text; };
+
+    // A small test throw next to the sliders, always showing what the current settings do
+    const PV = makeRenderer($('pv')), pv = PV && (PV.resize(360, 240), makePainter(PV, makeStore(PV))); let tried = '';
+    function preview(t) {
+      if (!pv) return;
+      const q = { x: 0, y: .42, dir: 0, slant: 0, g: [0, 1], seed: 7, power: t.power, size: t.size, visc: t.visc, skin: t.skin, colour: t.colour }, key = JSON.stringify(q) + H.now.canvas.bg;
+      if (key === tried) return; tried = key;
+      pv.sync([{ t: q, m: [] }], [H.now.canvas.bg]); PV.present(LIGHT, EYE, pv.surface);
+    }
 
     function values() { // everything that shows the settings of the selection, or of the next throw
       const m = mask(), t = layer() || next, w = m || next;
       for (const k of KEYS) slider(k, Math.round(t[k] * 100));
       $('colours').querySelectorAll('button').forEach(b => press(b, b.dataset.c === t.colour)); $('custom').value = t.colour;
+      preview(t);
       slider('tapew', Math.round((m?.kind === 'tape' ? m.w : next.tapew) * 100));
       if (m?.kind === 'stencil') { slider('sr', Math.round(m.r * 100)); const a = Math.round(Math.atan2(Math.sin(m.rot), Math.cos(m.rot)) * 180 / Math.PI); slider('srot', a, a + '°'); }
       $('shapes').querySelectorAll('button').forEach(b => press(b, b.dataset.s === w.shape));
       $('sides').querySelectorAll('button').forEach(b => press(b, !!b.dataset.inside === !!w.inside));
-      const dot = sel && $('layers').querySelector('.sel .blob'); if (dot) dot.style.background = t.colour;
+      const dot = layer() && $('layers').querySelector('.sel .blob'); if (dot) dot.style.background = t.colour;
     }
     function ui() {
-      const s = H.now; if (sel && !layer() && !mask()) sel = null;
+      const s = H.now; if (sel && !chosen()) sel = null;
       const t = layer(), m = mask(), pane = t ? 'throw' : m ? m.kind : tool;
       if (document.activeElement !== $('name')) $('name').value = s.name;
-      $('undo').disabled = !H.canUndo; $('redo').disabled = !H.canRedo; $('replay').disabled = !s.layers.some(q => !q.hidden); $('replay').textContent = replay ? 'Stop' : 'Replay';
+      $('undo').disabled = !H.canUndo; $('redo').disabled = !H.canRedo; $('replay').disabled = !s.items.some(q => q.kind === 'balloon' && !q.hidden); $('replay').textContent = replay ? 'Stop' : 'Replay';
       $('format').value = s.canvas.format; $('bg').value = s.canvas.bg;
       for (const k of ['throw', 'tape', 'stencil']) $('p-' + k).hidden = pane !== k;
       document.querySelectorAll('#tools button').forEach(b => press(b, !sel && b.dataset.tool === tool));
@@ -257,21 +273,19 @@
       $('banner').hidden = !sel; $('banner').firstElementChild.textContent = sel ? `Editing ${nameOf(t || m)}. Drag on the canvas to move it.` : '';
 
       const focus = document.activeElement?.closest?.('li')?.dataset.id;
-      $('nolayers').hidden = s.layers.length > 0;
-      $('layers').replaceChildren(...s.layers.toReversed().map(q => {
-        const li = document.createElement('li'), p = button('pick', '', () => select(sel === q.id ? null : q.id)), dot = document.createElement('i'), n = document.createElement('span');
-        dot.className = 'blob'; dot.style.background = q.colour; n.textContent = nameOf(q); p.append(dot, n); press(p, sel === q.id); p.style.background = 'none'; p.style.color = 'inherit';
-        li.dataset.id = q.id; li.draggable = true; li.className = (sel === q.id ? 'sel ' : '') + (q.hidden ? 'off' : '');
-        li.append(p, button('icon', q.hidden ? `Show ${nameOf(q)}` : `Hide ${nameOf(q)}`, () => H.set(change('layers', q.id, { hidden: !q.hidden })), q.hidden ? ICON.shut : ICON.eye), button('icon', `Delete ${nameOf(q)}`, () => remove(q.id), ICON.bin));
+      const on = walk(s.items).on;
+      $('nolayers').hidden = s.items.length > 0; $('peelall').hidden = on.length < 2;
+      $('layers').replaceChildren(...s.items.toReversed().map(q => { // newest on top
+        const li = document.createElement('li'), name = nameOf(q), isPeel = q.kind === 'peel', dot = document.createElement('i'), n = document.createElement('span');
+        const p = button('pick', '', () => { if (!isPeel) select(sel === q.id ? null : q.id); }); n.textContent = name; p.title = name;
+        dot.className = q.kind === 'balloon' ? 'blob' : `chip ${q.kind}`; dot.style.background = q.colour || MATERIAL[q.kind] || 'none'; p.append(dot, n); if (!isPeel) press(p, sel === q.id); p.style.background = 'none'; p.style.color = 'inherit';
+        li.dataset.id = q.id; li.draggable = true; li.className = `${q.kind} ${sel === q.id ? 'sel' : ''} ${q.hidden ? 'off' : ''}`; li.append(p);
+        if (on.includes(q)) { const b = button('peelone', 'Peel off', () => peel([q.id])); b.title = `Peel off ${name}: the canvas under it stays clean`; li.append(b); }
+        if (!isPeel) li.append(button('icon', q.hidden ? `Show ${name}` : `Hide ${name}`, () => H.set(change(q.id, { hidden: !q.hidden })), q.hidden ? ICON.shut : ICON.eye));
+        li.append(button('icon', isPeel ? 'Cancel this peel' : `Delete ${name}`, () => remove(q.id), ICON.bin));
         return li;
       }));
       if (focus) $('layers').querySelector(`[data-id="${focus}"] .pick`)?.focus();
-      $('maskbox').hidden = !s.masks.length; $('peelall').disabled = !s.masks.some(q => q.on);
-      $('masks').replaceChildren(...s.masks.toReversed().map(q => {
-        const li = document.createElement('li'), p = button('pick', nameOf(q), () => select(sel === q.id ? null : q.id)); press(p, sel === q.id); p.style.background = 'none'; p.style.color = 'inherit';
-        li.dataset.id = q.id; li.className = (sel === q.id ? 'sel ' : '') + (q.on ? '' : 'off');
-        li.append(p, button('', q.on ? 'Peel off' : 'Put back', () => H.set(change('masks', q.id, { on: !q.on }))), button('icon', `Delete ${nameOf(q)}`, () => remove(q.id), ICON.bin)); return li;
-      }));
       values();
     }
 
@@ -282,7 +296,7 @@
     list.addEventListener('dragover', e => { const d = carried && dropSpot(e); if (!d) return; e.preventDefault(); clearMarks(); d.li.classList.add(d.above ? 'up' : 'down'); });
     list.addEventListener('drop', e => {
       const d = carried && dropSpot(e); if (!d) return; e.preventDefault(); clearMarks();
-      const rest = H.now.layers.filter(t => t.id !== carried), i = rest.findIndex(t => t.id === d.li.dataset.id);
+      const rest = H.now.items.filter(t => t.id !== carried), i = rest.findIndex(t => t.id === d.li.dataset.id);
       if (i >= 0) moveLayer(carried, d.above ? i + 1 : i); carried = null; // the list shows the top layer first
     });
     list.addEventListener('dragend', () => { carried = null; clearMarks(); });
@@ -303,7 +317,7 @@
     $('sides').onclick = e => { const b = e.target.closest('button'); if (b) tweak({ inside: !!b.dataset.inside }); };
     const useTool = t => { tool = t; select(null); };
     $('tools').onclick = e => { const b = e.target.closest('button'); if (b) useTool(b.dataset.tool); };
-    $('peelall').onclick = () => H.set({ ...H.now, masks: H.now.masks.map(m => m.on ? { ...m, on: false } : m) });
+    $('peelall').onclick = () => peel(walk(H.now.items).on.map(m => m.id));
     $('format').onchange = e => H.set({ ...H.now, canvas: { ...H.now.canvas, format: e.target.value } });
     $('bg').oninput = e => H.preview({ ...H.now, canvas: { ...H.now.canvas, bg: e.target.value } }); $('bg').onchange = () => H.commit();
     $('name').onchange = e => H.set({ ...H.now, name: e.target.value.trim() || 'Untitled painting' });
@@ -358,7 +372,7 @@
       }
       if (typing) return;
       const li = e.target.closest?.('#layers li');
-      if (e.altKey && li && /^arrow(up|down)$/.test(k)) { e.preventDefault(); const i = H.now.layers.findIndex(t => t.id === li.dataset.id); moveLayer(li.dataset.id, i + (k === 'arrowup' ? 1 : -1)); }
+      if (e.altKey && li && /^arrow(up|down)$/.test(k)) { e.preventDefault(); const i = H.now.items.findIndex(t => t.id === li.dataset.id); moveLayer(li.dataset.id, i + (k === 'arrowup' ? 1 : -1)); }
       else if (k === 'escape') { if (drag && drag.kind !== 'move') { drag = null; repaint = true; } else select(null); }
       else if ((k === 'delete' || k === 'backspace') && sel) remove(sel);
       else if ('123'.includes(k)) useTool(['throw', 'tape', 'stencil'][k - 1]);
@@ -368,17 +382,17 @@
 
     // ---------- start: the last painting, or a short example on the first visit ----------
     const kept = shelf.last(), g = [0, 1];
-    if (kept) { H.load(kept); $('hint').classList.toggle('gone', kept.layers.length > 0); }
+    if (kept) { H.load(kept); $('hint').classList.toggle('gone', kept.items.length > 0); }
     else {
-      const e = (n, o) => ({ id: newId(), n, hidden: false, masks: [], g, ...o });
-      H.load({ ...blank(), name: 'First painting', count: 3, layers: [
+      const e = (n, o) => ({ id: newId(), kind: 'balloon', n, hidden: false, g, ...o });
+      H.load({ ...blank(), name: 'First painting', count: 3, items: [
         e(1, { x: -.23, y: .42, dir: -.25, slant: .55, power: .8, size: .75, visc: .3, skin: .35, colour: COLOURS.Blue, seed: 11 }),
         e(2, { x: .27, y: .5, dir: 2.7, slant: .3, power: .62, size: .55, visc: .35, skin: .7, colour: COLOURS.Yellow, seed: 5 }),
         e(3, { x: .03, y: .3, dir: .9, slant: .5, power: .9, size: .4, visc: .15, skin: .2, colour: COLOURS.Red, seed: 23 })] });
     }
     sync(); if (!kept && !calm) startReplay();
     new ResizeObserver(fit).observe(stage);
-    window.studio = { get project() { return H.now; }, get baked() { return P.count; }, get busy() { return active.length > 0 || !!replay || dirty; } }; // read-only, for tests
+    window.studio = { get project() { return H.now; }, get baked() { return P.done.length; }, get busy() { return active.length > 0 || !!replay || dirty; } }; // read-only, for tests
     requestAnimationFrame(tick);
   }
 }

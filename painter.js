@@ -34,65 +34,84 @@ function coverMask(c, m, S, A) {
   if (m.inside) { c.rect(-S, -S, (A + 2) * S, 3 * S); c.fill('evenodd'); } else c.fill();
 }
 
-function makePainter(R) {
-  let bg = '', done = [], snaps = [], bursts = new Map(), masks = new Map();
-  const none = R.maskTexture(null), sheet = document.createElement('canvas');
-  const same = (a, b) => a.t === b.t && a.m.length === b.m.length && a.m.every((m, i) => m === b.m[i]);
+const MATERIAL = { tape: '#6fa3c0', stencil: '#d9c39a' };
+const alike = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
 
-  const burstOf = t => { // bursts are cached; the oldest ones are forgotten first
-    let c = bursts.get(t);
-    if (!c) { const b = burst(t); c = { b, g: R.upload(b) }; } else bursts.delete(t);
-    bursts.set(t, c);
-    if (bursts.size > 300) { const [k, o] = bursts.entries().next().value; R.free(o.g); bursts.delete(k); }
-    return c;
+// Bursts and mask pictures on the graphics card, shared by the painters of one renderer.
+function makeStore(R) {
+  const bursts = new Map(), masks = new Map(), none = R.maskTexture(null), sheet = document.createElement('canvas');
+  const blankSheet = colour => { sheet.width = R.width; sheet.height = R.height; const c = sheet.getContext('2d'); c.fillStyle = colour; c.fillRect(0, 0, R.width, R.height); return c; };
+  return {
+    burst(t) { // the oldest bursts are forgotten first
+      let c = bursts.get(t);
+      if (!c) { const b = burst(t); c = { b, g: R.upload(b) }; } else bursts.delete(t);
+      bursts.set(t, c);
+      if (bursts.size > 300) { const [k, o] = bursts.entries().next().value; R.free(o.g); bursts.delete(k); }
+      return c;
+    },
+    cover(list) { // white where any of these masks covers the canvas
+      if (!list.length) return none;
+      for (const [k, t] of masks) if (alike(k, list)) { masks.delete(k); masks.set(k, t); return t; }
+      const c = blankSheet('#000'); c.fillStyle = '#fff';
+      for (const m of list) coverMask(c, m, R.height, R.aspect);
+      const t = R.maskTexture(sheet); masks.set(list, t);
+      if (masks.size > 12) { const [k, o] = masks.entries().next().value; R.freeMask(o); masks.delete(k); }
+      return t;
+    },
+    clean(list) { // the masks themselves, unpainted
+      const c = blankSheet('#000');
+      for (const m of list) { c.fillStyle = MATERIAL[m.kind]; coverMask(c, m, R.height, R.aspect); }
+      return sheet;
+    },
+    forgetMasks() { masks.forEach(t => R.freeMask(t)); masks.clear(); },
   };
-  const maskOf = list => {
-    if (!list.length) return none;
-    for (const [k, t] of masks) if (k.length === list.length && k.every((m, i) => m === list[i])) return t;
-    sheet.width = R.width; sheet.height = R.height;
-    const c = sheet.getContext('2d'); c.fillStyle = '#000'; c.fillRect(0, 0, R.width, R.height); c.fillStyle = '#fff';
-    for (const m of list) coverMask(c, m, R.height, R.aspect);
-    const t = R.maskTexture(sheet); masks.set(list, t);
-    if (masks.size > 6) { const [k, o] = masks.entries().next().value; R.freeMask(o); masks.delete(k); }
-    return t;
-  };
-  const keep = i => { // save the picture after i layers; hold at most six, evenly useful ones
+}
+
+// One painter per surface. `ground` is what lies under the paint, as a list: [background
+// colour] for the canvas, or the masks for the painter that paints on top of them.
+function makePainter(R, store, onMasks = false) {
+  const surface = R.surface(onMasks ? 1 : 0); let ground = null, done = [], snaps = [];
+  const same = (a, b) => a.t === b.t && alike(a.m, b.m);
+  const start = g => { onMasks ? surface.fill(store.clean(g)) : surface.clear(g[0]); ground = g; done = []; };
+  const keep = i => { // save the picture after i layers; hold a few, evenly useful ones
     if (snaps.some(s => s.i === i)) return;
-    snaps.push({ i, s: R.snapshot() }); snaps.sort((a, b) => a.i - b.i);
-    if (snaps.length > 6) {
+    snaps.push({ i, s: surface.snapshot() }); snaps.sort((a, b) => a.i - b.i);
+    if (snaps.length > (onMasks ? 2 : 6)) {
       let worst = 0, gap = Infinity;
       for (let j = 0; j < snaps.length - 1; j++) { const g = snaps[j].i - (j ? snaps[j - 1].i : 0); if (snaps[j].i !== i && g < gap) { gap = g; worst = j; } }
       R.drop(snaps.splice(worst, 1)[0].s);
     }
   };
-  const draw = (e, now) => { const c = burstOf(e.t); R.layer(e.t, c.b, c.g, now, maskOf(e.m)); };
-  const bake = e => { R.begin(); draw(e, 99); R.bake(); done.push(e); if (done.length % 8 === 0) keep(done.length); };
+  const draw = (e, now) => { const c = store.burst(e.t); surface.layer(e.t, c.b, c.g, now, store.cover(e.m)); };
+  const bake = e => { surface.begin(); draw(e, 99); surface.bake(); done.push(e); if (done.length % 8 === 0) keep(done.length); };
   const forget = i => { snaps = snaps.filter(s => s.i <= i || (R.drop(s.s), false)); };
 
   return {
-    get count() { return done.length; },
-    resize(w, h) { snaps.forEach(s => R.drop(s.s)); snaps = []; masks.forEach(t => R.freeMask(t)); masks.clear(); done = []; bg = ''; R.resize(w, h); },
+    surface, get done() { return done; },
+    reset() { snaps.forEach(s => R.drop(s.s)); snaps = []; done = []; ground = null; }, // after the renderer was resized
     // Entries are {t: layer, m: masks that were on the canvas}. `pin` saves a snapshot just below the change.
-    sync(entries, colour, pin) {
-      let k = 0; if (colour === bg) while (k < done.length && k < entries.length && same(done[k], entries[k])) k++;
-      if (k < done.length || colour !== bg) {
+    sync(entries, g, pin) {
+      const kept = ground && alike(g, ground); let k = 0;
+      if (kept) while (k < done.length && k < entries.length && same(done[k], entries[k])) k++;
+      if (k < done.length || !kept) {
         forget(k); const s = snaps.at(-1);
-        if (s && colour === bg) { R.restore(s.s); done.length = s.i; } else { R.clear(colour); done = []; }
-        bg = colour;
+        if (s && kept) { surface.restore(s.s); done.length = s.i; } else start(g);
         while (done.length < k) bake(entries[done.length]);
         if (pin && k) keep(k);
       }
       while (done.length < entries.length) bake(entries[done.length]);
-      R.begin();
+      surface.begin();
     },
     startsWith(entries) { return done.length <= entries.length && done.every((e, i) => same(e, entries[i])); },
-    wipe(colour) { forget(0); done = []; bg = colour; R.clear(colour); },
-    length: e => burstOf(e.t).b.end,
+    wipe(g) { forget(0); start(g); },
+    length: e => store.burst(e.t).b.end,
     bake,
     // Bursts still in motion, drawn over the finished picture for this frame only.
-    animate(list) { R.begin(); for (const a of list) if (a.time > 0) draw(a.e, a.time); },
+    animate(list) { surface.begin(); for (const a of list) if (a.time > 0) draw(a.e, a.time); },
   };
 }
+// The throws that hit any of these masks, with just the masks they hit.
+const hitsOn = (entries, masks) => masks.length ? entries.map(e => ({ t: e.t, m: e.m.filter(m => masks.includes(m)) })).filter(e => e.m.length) : [];
 
 // Light from the upper left, for an upright canvas. Used for exports and thumbnails.
 const LIGHT = [-.4243, .5657, .7071], EYE = [0, 0, 1];
@@ -102,7 +121,6 @@ function renderPicture(project, longSide) {
   const A = FORMATS[project.canvas.format], w = Math.round(A >= 1 ? longSide : longSide * A), h = Math.round(w / A);
   const canvas = document.createElement('canvas'), R = makeRenderer(canvas);
   if (!R || Math.max(w, h) > R.maxSize) { R?.destroy(); throw new Error('This computer cannot draw a picture that large.'); }
-  const P = makePainter(R); P.resize(w, h); P.sync(entriesOf(project), project.canvas.bg); R.present(LIGHT, EYE);
+  R.resize(w, h); const P = makePainter(R, makeStore(R)); P.sync(walk(project.items).entries, [project.canvas.bg]); R.present(LIGHT, EYE, P.surface); // tape and stencils are left out
   return new Promise((ok, fail) => canvas.toBlob(b => { R.destroy(); b ? ok(b) : fail(new Error('The picture could not be saved.')); }, 'image/png'));
 }
-const entriesOf = p => p.layers.filter(t => !t.hidden).map(t => ({ t, m: p.masks.filter(m => t.masks.includes(m.id)) }));

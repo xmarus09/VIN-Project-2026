@@ -22,13 +22,14 @@ const lerp = (a, b, t) => a + (b - a) * t, clamp = (x, a = 0, b = 1) => Math.min
 const stretch = slant => 1 + .4 * slant + .8 * (1 / Math.sqrt(1 - Math.min(slant, .94) ** 2) - 1);
 
 // Physical numbers for a throw: how hard it splashes and how wide the sheet of paint spreads.
+const diameter = size => lerp(.028, .2, size); // m
 function spread(t) {
-  const v = lerp(3, 18, t.power), D = lerp(.04, .13, t.size);       // m/s, m
+  const v = lerp(3, 18, t.power), D = diameter(t.size);             // m/s, m
   const mu = .02 * Math.pow(100, t.visc), rho = 1200, sigma = .035; // Pa s, kg/m3, N/m
   const We = rho * v * v * D / sigma, Re = rho * v * D / mu;        // inertia vs surface tension / viscosity
   const K = Math.sqrt(We) * Math.pow(Re, .25);                      // splash parameter
   const splash = clamp(Math.log(K / 900) / Math.log(14));           // tuned: 0 = flops, 1 = explodes
-  const core = lerp(.36, .58, t.power) * Math.pow(Re, .2) * D / 2 / CANVAS_M; // how far the sheet spreads
+  const core = lerp(.28, .6, t.power) * Math.pow(Re, .2) * D / 2 / CANVAS_M; // how far the sheet spreads
   return { We, Re, K, splash, core };
 }
 
@@ -45,12 +46,12 @@ function burst(t) {
   const cs = Math.cos(t.dir), sn = Math.sin(t.dir), fwd = t.slant;
 
   // 2. The skin tears along a few lines; tough skin tears in fewer places and jets through them.
-  const nTear = Math.round(lerp(9, 2, t.skin)) + (R() < .5 ? 1 : 0), tears = [];
+  const nTear = Math.round(lerp(9, 1.6, t.skin)) + (R() < .5 ? 1 : 0), tears = [];
   for (let i = 0, a = R() * 6.283; i < nTear; i++) tears.push(a + (i + (R() - .5) * .9) * 6.283 / nTear);
   const jet = a => {
     let s = 0;
-    for (const q of tears) { const d = Math.atan2(Math.sin(a - q), Math.cos(a - q)); s += Math.exp(-d * d * lerp(5, 34, t.skin)); }
-    return lerp(1, .1 + 2.7 * Math.min(1, s), t.skin);
+    for (const q of tears) { const d = Math.atan2(Math.sin(a - q), Math.cos(a - q)); s += Math.exp(-d * d * lerp(5, 30, t.skin)); }
+    return lerp(1, .04 + 3.6 * Math.min(1, s), t.skin);
   };
   const push = a => Math.pow(1 + .85 * fwd * Math.cos(a - t.dir), 1.7); // slanted throws spray forward
 
@@ -60,16 +61,16 @@ function burst(t) {
   const lobes = 34;
   for (let i = 0; i < lobes; i++) {
     const a = i / lobes * 6.283 + R() * .3, e = Math.sqrt(jet(a) * push(a));
-    const d = core * lerp(.4, .82, R()) * clamp(e, .55, 1.7), r = core * lerp(.1, .34, R() * R());
+    const d = core * lerp(.4, .82, R()) * clamp(e, .5, 2), r = core * lerp(.1, .34, R() * R());
     const along = Math.cos(a - t.dir) * d * lerp(1, st, .8), across = Math.sin(a - t.dir) * d * thin;
     add(t.x + ox * .6 + cs * along - sn * across, t.y + oy * .6 + sn * along + cs * across, r * 1.25, r, a, .03 + .05 * R(), .8);
   }
 
   // 4. Fingers: the rim breaks into threads that thin out and pinch off into drops.
-  const n = Math.round(lerp(12, 58, splash) * lerp(1.1, .65, t.visc));
+  const n = Math.round(lerp(12, 62, splash) * lerp(1.35, .45, t.visc));
   for (let i = 0; i < n; i++) {
-    const a = (i + gauss() * .8) / n * 6.283, e = jet(a) * push(a) * Math.exp(gauss() * .75);
-    const reach = core * lerp(.25, 1.5, splash) * e, w0 = core * lerp(.045, .1, R()) * lerp(.8, 1.35, t.visc);
+    const a = (i + gauss() * .8) / n * 6.283, e = jet(a) * push(a) * Math.exp(gauss() * lerp(.4, .9, t.skin));
+    const reach = core * lerp(.12, 1.8, splash) * e, w0 = core * lerp(.045, .1, R()) * lerp(.65, 2, t.visc);
     const bend = gauss() * .3, x0 = t.x + ox * .7, y0 = t.y + oy * .7;
     const at = d => { const b = a + bend * d / (core * 3); return [x0 + Math.cos(b) * d, y0 + Math.sin(b) * d, b]; };
     const from = core * .7, len = reach * lerp(.35, .75, t.visc * .7 + R() * .3); // thick paint holds longer threads
@@ -82,7 +83,7 @@ function burst(t) {
     const [hx, hy, hb] = at(from + len); // bead at the tip
     add(hx, hy, w0 * .62, w0 * .5, hb, .15, 1);
     // Drops that flew on. Farther drops are smaller and land at a flatter angle, so they are longer.
-    const drops = Math.floor(lerp(.4, 7, splash) * Math.pow(e, .6) * lerp(1.3, .55, t.visc) + R());
+    const drops = Math.floor(lerp(.4, 7, splash) * Math.pow(e, .6) * lerp(1.7, .4, t.visc) + R());
     for (let j = 0; j < drops; j++) {
       const f = Math.pow(R(), 1.5), d = from + len + reach * lerp(.1, 2.6, f);
       const [x, y, b] = at(d), aa = b + gauss() * .07;
@@ -96,7 +97,7 @@ function burst(t) {
   }
 
   // 5. Fine mist with a power-law size spread.
-  const mist = Math.round(520 * splash * splash * lerp(1.2, .2, t.visc));
+  const mist = Math.round(520 * splash * splash * lerp(1.7, .03, t.visc));
   for (let i = 0; i < mist; i++) {
     const a = R() * 6.283, e = jet(a) * push(a), d = core * (.9 + 3.6 * Math.pow(R(), 1.6) * splash * Math.sqrt(e) * 1.2);
     const r = Math.min(.006, .0009 * Math.pow(R() + .02, -.45));
@@ -108,7 +109,7 @@ function burst(t) {
   // upright canvas and near 0 on a flat one, where nothing runs.
   const pull = Math.hypot(t.g[0], t.g[1]), slope = clamp((pull - .33) / .6);
   const ux = pull ? t.g[0] / pull : 0, uy = pull ? t.g[1] / pull : 1, turn = Math.atan2(uy, ux) - Math.PI / 2;
-  const run = lerp(1.3, .12, Math.pow(t.visc, .8)) * lerp(.35, 1.3, t.size);
+  const run = lerp(2, 0, Math.pow(t.visc, .6)) * lerp(.35, 1.2, t.size);
   const nd = Math.round(lerp(3, 12, R()) * run);
   for (let i = 0; i < nd; i++) {
     const s = out[1 + Math.floor(R() * lobes)], side = gauss() * s.rx * .5;

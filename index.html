@@ -25,8 +25,7 @@
 </main>
 
 <aside>
-  <section id="layerbox"><h2>Balloons</h2><ol id="layers"></ol><p class="empty" id="nolayers">Each balloon you throw appears here as a layer.</p></section>
-  <section id="maskbox"><h2>Tape and stencils <button id="peelall">Peel all</button></h2><ul id="masks"></ul></section>
+  <section id="layerbox"><h2>Layers <button id="peelall" hidden>Peel all off</button></h2><ol id="layers"></ol><p class="empty" id="nolayers">Balloons, tape and stencils appear here in the order you use them.</p></section>
   <section id="canvasbox"><h2>Canvas</h2>
     <label for="format">Format <select id="format"><option value="3:2">Landscape 3:2</option><option value="16:9">Wide 16:9</option><option value="1:1">Square</option><option value="2:3">Portrait 2:3</option></select></label>
     <label for="bg">Background <input type="color" id="bg"></label>
@@ -36,13 +35,16 @@
 <footer>
   <div id="tools" role="group" aria-label="Tool"><button data-tool="throw">Throw</button><button data-tool="tape">Tape</button><button data-tool="stencil">Stencil</button></div>
   <div id="p-throw" class="pane">
+    <figure><canvas id="pv"></canvas><figcaption>Preview</figcaption></figure>
+    <div>
     <div class="sliders">
-      <label for="power"><span>Strength <output></output></span><input type="range" id="power" min="0" max="100"></label>
-      <label for="size"><span>Balloon size <output></output></span><input type="range" id="size" min="0" max="100"></label>
-      <label for="visc"><span>Paint thickness <output></output></span><input type="range" id="visc" min="0" max="100"></label>
-      <label for="skin"><span>Skin toughness <output></output></span><input type="range" id="skin" min="0" max="100"></label>
+      <label for="power"><span>Strength <output></output></span><input type="range" id="power" min="0" max="100"><small><i>Gentle</i><i>Hard</i></small></label>
+      <label for="size"><span>Balloon size <output></output></span><input type="range" id="size" min="0" max="100"><small><i>Small</i><i>Huge</i></small></label>
+      <label for="visc"><span>Paint thickness <output></output></span><input type="range" id="visc" min="0" max="100"><small><i>Runny, drips</i><i>Thick, clumps</i></small></label>
+      <label for="skin"><span>Balloon skin <output></output></span><input type="range" id="skin" min="0" max="100"><small><i>Even burst</i><i>Few jets</i></small></label>
     </div>
     <div class="line"><div id="colours" role="group" aria-label="Paint colour"></div><label id="customlabel" for="custom">Any colour <input type="color" id="custom"></label><button id="again">Burst differently</button></div>
+    </div>
   </div>
   <div id="p-tape" class="pane"><div class="sliders"><label for="tapew"><span>Tape width <output></output></span><input type="range" id="tapew" min="1" max="30"></label></div><p>Drag across the canvas to stick a strip. Paint does not reach the canvas under it.</p></div>
   <div id="p-stencil" class="pane">
@@ -62,11 +64,12 @@
 
 <dialog id="d-help" aria-labelledby="t-help"><h2 id="t-help">Guide</h2>
   <dl>
-    <dt>Throw</dt><dd>Press where the balloon should land, pull back like a slingshot and release. The balloon flies away from the pull; a longer pull is stronger and flatter. A click throws straight into the screen with the strength from the slider.</dd>
+    <dt>Throw</dt><dd>Press where the balloon should land, pull back like a slingshot and release. The balloon flies away from the pull; a longer pull is stronger and flatter, and the strength slider follows it. A click throws straight into the screen with the strength already set.</dd>
+    <dt>Balloon settings</dt><dd>The preview shows what a throw with the current settings looks like. Strength sets how far paint sprays and size how much paint there is. Runny paint makes fine drops and long drips; thick paint makes heavy clumps that stay put. A soft skin bursts evenly all round; a tough one tears in a few places and shoots jets.</dd>
     <dt>Turn the canvas</dt><dd>Hold the right mouse button and drag to tilt. Add Shift to spin. Double right-click to straighten. The throw keeps its direction on screen, so the same throw makes a longer, slanted splash on a tilted canvas. New balloons drip towards the lowest edge. Paint that has landed stays put.</dd>
-    <dt>Change a balloon</dt><dd>Select its layer, then move the sliders, pick a colour or drag it on the canvas. “Burst differently” keeps the settings and gives a new splash.</dd>
-    <dt>Layers</dt><dd>Hide with the eye, drag to reorder, or delete. Alt with the up or down arrow moves the selected layer.</dd>
-    <dt>Tape and stencils</dt><dd>Place them before you throw. They keep the canvas clean for every balloon thrown while they are on. Peel them off to see the edge. Moving one later repaints the balloons that hit it.</dd>
+    <dt>Change a balloon</dt><dd>Click its layer, then move the sliders, pick a colour or drag it on the canvas. “Burst differently” keeps the settings and gives a new splash.</dd>
+    <dt>Layers</dt><dd>Balloons, tape and stencils share one list, newest on top. Hide with the eye, drag to reorder, or delete. Alt with the up or down arrow moves a layer you have clicked.</dd>
+    <dt>Tape and stencils</dt><dd>They protect the canvas from every balloon above them in the list. Paint lands on top of them instead. “Peel off” takes the tape and its paint away and leaves the clean canvas; balloons thrown after that are not masked. Hiding or deleting tape is different: the balloons then paint as if it had never been there.</dd>
     <dt>Keep your work</dt><dd>Paintings are saved in this browser by themselves. “Save file” gives you a project you can open again, “Export PNG” a finished picture.</dd>
     <dt>Keys</dt><dd>Ctrl+Z undo, Ctrl+Shift+Z redo, 1 to 3 choose a tool, Delete removes the selection, Esc ends editing.</dd>
   </dl><div class="end"><button data-close class="main">Start painting</button></div></dialog>
