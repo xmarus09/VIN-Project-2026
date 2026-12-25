@@ -23,7 +23,7 @@ header{grid-area:head;display:flex;flex-wrap:wrap;align-items:center;gap:8px 20p
 .group{display:flex;gap:6px}
 #name{flex:1 1 150px;max-width:340px;border:1px solid transparent;border-radius:6px;background:none;font-size:18px;font-weight:700;padding:4px 8px;margin-left:-8px;height:36px}
 #name:hover{border-color:var(--line)}
-#help{margin-left:auto}
+#sound{margin-left:auto}#help{margin-left:-12px}
 
 #stage{grid-area:stage;position:relative;overflow:hidden;touch-action:none;cursor:crosshair;user-select:none}
 #frame{position:absolute;transform-style:preserve-3d;will-change:transform;box-shadow:0 22px 46px #0000004d}

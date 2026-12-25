@@ -11,8 +11,10 @@ A painting app for desktop web browsers. You throw paint balloons at a canvas; e
 | `painter.js` | Keeps the picture in step with the layers, redrawing only from the first change; paint on tape and stencils; PNG export |
 | `project.js` | Project data, undo and redo, checking of opened files, saving in the browser |
 | `view.js` | Turning the canvas in 3D and finding the point under the mouse |
+| `sound.js` | Sounds, made in code from noise and tones; no audio files |
+| `effects.js` | Short animations and the aim, drawn above the painting |
 | `app.js` | Mouse, panels, replay, files and keyboard |
 
-The picture is never stored as pixels. A project is one list of balloons, tape, stencils and peels in the order they happened, so undo, editing, replay, saving and large exports all redraw from that list. A throw is aimed in the plane of the screen; the tilt of the canvas decides the angle of impact (`throwOf` in `app.js`). The formulas follow drop-impact physics, but their constants are tuned by eye.
+The picture is never stored as pixels. A project is one list of balloons, tape, stencils and peels in the order they happened, so undo, editing, replay, saving and large exports all redraw from that list. A throw is aimed in the plane of the screen: the length of the pull sets the falling angle, and the tilt of the canvas changes how it hits (`throwOf` in `app.js`). The formulas follow drop-impact physics, but their constants are tuned by eye.
 
 The typeface loads from Google Fonts; without a connection the system typeface is used.

@@ -23,16 +23,16 @@ const blank = () => ({ v: 2, id: newId(), name: 'Untitled painting', count: 0, c
 const isMask = o => o.kind === 'tape' || o.kind === 'stencil';
 
 // Walk the list. For each visible balloon: which masks were on the canvas when it hit.
-// `on` = the masks still on the canvas at the end.
+// `on` = the masks still on the canvas at the end; `steps` = everything that happened, for the replay.
 function walk(items) {
-  let on = []; const entries = [];
+  let on = []; const entries = [], steps = [];
   for (const o of items) {
-    if (o.kind === 'peel') on = on.filter(m => !o.of.includes(m.id));
+    if (o.kind === 'peel') { const off = on.filter(m => o.of.includes(m.id)); if (off.length) steps.push({ off }); on = on.filter(m => !off.includes(m)); }
     else if (o.hidden) continue;
-    else if (isMask(o)) on = [...on, o];
-    else entries.push({ t: o, m: on });
+    else if (isMask(o)) { on = [...on, o]; steps.push({ mask: o }); }
+    else { const e = { t: o, m: on }; entries.push(e); steps.push({ e }); }
   }
-  return { entries, on };
+  return { entries, on, steps };
 }
 // Take an item out, together with any mention of it in a peel.
 const without = (items, id) => unpeel(items.filter(o => o.id !== id), id);

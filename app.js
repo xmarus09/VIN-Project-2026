@@ -21,10 +21,11 @@
     const next = { power: .6, size: .5, visc: .35, skin: .3, colour: COLOURS.Red, tapew: .06, shape: 'circle', inside: true }; // settings for the next throw or mask
     let tool = 'throw', sel = null;       // sel = id of the selected layer or mask
     let drag = null, active = [], replay = null, animateNew = false;
+    let hover = null, motions = [], entering = [], jolts = [];   // aim under the resting mouse; masks being placed or peeled; hits that shake the canvas
     let dirty = true, repaint = true, S = 600, shownShape = 0, levelling = null, onNow = [];   // onNow = masks lying on the canvas in this frame
 
     // ---------- state ----------
-    const H = makeHistory(blank(), final => { dirty = true; if (final) { ui(); saveSoon(); } else values(); });
+    const H = makeHistory(blank(), final => { dirty = true; replay = null; if (final) { ui(); saveSoon(); } else values(); });
     const chosen = () => H.now.items.find(o => o.id === sel), layer = () => { const o = chosen(); return o?.kind === 'balloon' ? o : undefined; }, mask = () => { const o = chosen(); return o && isMask(o) ? o : undefined; };
     const change = (id, patch) => ({ ...H.now, items: H.now.items.map(o => o.id === id ? { ...o, ...patch } : o) });
     const append = o => { const n = H.now.count + 1; H.set({ ...H.now, count: n, items: [...H.now.items, { id: newId(), n, hidden: false, ...o }] }); };
@@ -60,9 +61,9 @@
       P.reset(); top.reset(); store.forgetMasks(); R.resize(Math.round(h * A), h); shownShape = A; active = []; fit();
     }
     function startReplay() {
-      const list = walk(H.now.items).entries; if (!list.length) return;
-      select(null); active = []; P.wipe([H.now.canvas.bg]); onNow = list[0].m;
-      replay = { list, i: 0, at: 0, gap: clamp(26 / list.length, .1, .5) }; repaint = true; ui();
+      const { entries: list, steps } = walk(H.now.items); if (!list.length) return;
+      select(null); active = []; motions = []; P.wipe([H.now.canvas.bg]); onNow = [];
+      replay = { steps, on: [], i: 0, at: 0, gap: clamp(26 / list.length, .1, .5) }; repaint = true; ui();
     }
     function stopReplay() { // jump to the finished painting
       if (replay) { replay = null; dirty = true; ui(); } }
@@ -75,31 +76,58 @@
       if (fresh) active.push({ e: list[n], at: seconds() });
       else { active = []; P.sync(list, [H.now.canvas.bg], !!sel); }
       frame.style.setProperty('--side', H.now.canvas.bg);
+      motions = entering; entering = [];
       animateNew = false; dirty = false; repaint = true;
     }
     function tick() {
       const now = seconds();
       if (dirty) { replay = null; sync(); }
       if (replay && now > replay.at) {
-        if (replay.i < replay.list.length) { active.push({ e: replay.list[replay.i++], at: now }); replay.at = now + replay.gap; }
-        else if (!active.length) { replay = null; ui(); repaint = true; }
+        const step = replay.steps[replay.i++];
+        if (step?.e) { active.push({ e: step.e, at: now }); replay.at = now + replay.gap; }
+        else if (step) {
+          if (step.mask) { if (!calm) motions.push({ kind: step.mask.kind === 'tape' ? 'unroll' : 'drop', m: step.mask, at: now, dur: .32, height: .25, alone: true }); play('stick', panOf(step.mask.x ?? step.mask.x1)); replay.on = [...replay.on, step.mask]; }
+          else { lift(step.off, motions); replay.on = replay.on.filter(m => !step.off.includes(m)); }
+          repaint = true; replay.at = now + (calm ? 0 : Math.max(replay.gap, step.off ? .5 : .36));
+        } else if (!active.length && !motions.length) { replay = null; ui(); repaint = true; }
       }
       if (levelling) { const u = clamp((now - levelling.at) / .3); levelling.go(1 - (1 - u) ** 3); repaint = true; if (u === 1) { levelling = null; $('straight').hidden = true; } }
-      if (active.length || repaint || drag) {
-        for (const a of active) a.time = calm ? 99 : (now - a.at - FLY) / SLOW;
+      if (motions.some(o => now - o.at > o.dur)) { motions = motions.filter(o => now - o.at <= o.dur); repaint = true; }
+      const picture = active.length || repaint;
+      if (picture) {
+        for (const a of active) {
+          if (!a.flying) { a.flying = true; if (!calm) play('fly', a.e.t, FLY, panOf(a.e.t.x)); }
+          a.time = calm ? 99 : (now - a.at - FLY) / SLOW;
+          if (a.time > 0 && !a.hit) { a.hit = true; play('burst', a.e.t, panOf(a.e.t.x)); if (!calm) jolts.push({ t: a.e.t, at: now }); }
+        }
         while (active.length && active[0].time > P.length(active[0].e)) P.bake(active.shift().e); // finished: join the picture
         P.animate(active);
-        onNow = replay ? active.at(-1)?.e.m ?? onNow : walk(H.now.items).on;
+        const on = replay ? replay.on : walk(H.now.items).on; onNow = on.filter(m => !motions.some(o => o.alone && o.m === m)); // `alone`: not yet part of the picture
         if (onNow.length) { // the same bursts once more, on the tape and stencils they hit
           top.sync(hitsOn(P.done, onNow), onNow, !!sel); top.animate(active.flatMap(a => hitsOn([a.e], onNow).map(e => ({ e, time: a.time }))));
         }
-        R.present(view.light, view.eye, P.surface, onNow.length ? top.surface : null, onNow.length ? store.cover(onNow) : null); overlay(now); repaint = false;
+        R.present(view.light, view.eye, P.surface, onNow.length ? top.surface : null, onNow.length ? store.cover(onNow) : null); repaint = false;
+      }
+      if (picture || drag || motions.length || hover && now - hover.at < 2) overlay(now);
+      if (jolts.length) { // small, and gone in a third of a second
+        jolts = jolts.filter(j => now - j.at < .35); let x = 0, y = 0;
+        for (const { t, at } of jolts) { const u = now - at, a = .022 * t.power * lerp(.5, 1, t.size) * Math.exp(-9 * u) * Math.sin(30 * u); x += (.5 - t.y) * a * 2; y += t.x * a * 2; }
+        view.shake(x, y);
       }
       requestAnimationFrame(tick);
     }
 
     // ---------- overlay: masks, aiming, flying balloon ----------
-    const radius = size => diameter(size) / 2 / CANVAS_M;
+    // Keep a picture of some masks with the paint on them, to show while they are peeled off
+    function lift(masks, into) {
+      const h = Math.min(R.height, 1100), A = aspectOf(H.now.canvas); play('peel', .5, panOf(masks[0].x ?? masks[0].x1));
+      if (calm) return;
+      for (const m of masks) {
+        const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = Math.round(h * A); c.height = h;
+        coverMask(g, m, h, A); g.globalCompositeOperation = 'source-in'; g.drawImage($('gl'), 0, 0, c.width, c.height);
+        into.push({ kind: 'peel', m, picture: c, at: seconds(), dur: .55 });
+      }
+    }
     function overlay(now) {
       const A = aspectOf(H.now.canvas), k = over.height / (1 + PAD * 2);
       ink.setTransform(1, 0, 0, 1, 0, 0); ink.clearRect(0, 0, over.width, over.height); ink.translate(PAD * k, PAD * k);
@@ -107,6 +135,13 @@
       const m = mask(); // masks on the canvas are part of the picture; only drafts, peeled ones and outlines are drawn here
       if (m) sticker(m, k, A, !onNow.includes(m));
       if (drag?.draft) sticker(drag.draft, k, A, true);
+      ink.restore();
+      ink.save(); ink.scale(k, k);
+      for (const o of motions) { const u = clamp((now - o.at) / o.dur); if (o.kind === 'peel') Effects.peel(ink, o.m, o.picture, u, A); else { ink.save(); ink.beginPath(); ink.rect(0, 0, A, 1); ink.clip(); o.kind === 'unroll' ? Effects.unroll(ink, o.m, u, A) : Effects.drop(ink, o.m, u, A, o.height); ink.restore(); } }
+      for (const a of active) Effects.splash(ink, a.e.t, store.burst(a.e.t).b, a.time, view.eye, A);
+      if (hover && !drag && !sel && !replay && tool === 'throw' && !active.some(a => a.time < .8)) { // what a click here would do
+        ink.globalAlpha = .6 * (1 - clamp((now - hover.at - 1.3) / .4)); if (ink.globalAlpha > .01) Effects.target(ink, { ...next, ...facing() }, hover.x + A / 2, hover.y, 0, A);
+      }
       ink.restore();
       const t = layer();
       if (t) { // ring around the balloon being edited
@@ -122,41 +157,52 @@
     }
     const facing = () => view.impact([0, 0, -1]); // how a balloon flying straight into the screen meets the canvas
     function balloon(t, u, k, A) { // coming in along its flight path, with its shadow closing in
-      const v = 1 - u, r = radius(t.size) * k * lerp(3.4, 1, u), e = view.eye, up = Math.sqrt(1 - Math.min(t.slant, .96) ** 2) * v * .5;
+      const v = 1 - u, r = radiusOf(t.size) * k * lerp(3.4, 1, u), e = view.eye, up = Math.sqrt(1 - Math.min(t.slant, .96) ** 2) * v * .5;
       // point on the path above the canvas, moved along the line of sight onto the canvas plane
       const x = (t.x + A / 2 - Math.cos(t.dir) * t.slant * v * .5 - e[0] / e[2] * up) * k, y = (t.y - Math.sin(t.dir) * t.slant * v * .5 + e[1] / e[2] * up) * k;
       ink.fillStyle = `rgba(30,24,18,${.1 + .22 * u})`; ink.beginPath(); ink.arc(x + v * k * .1, y + v * k * .14, r * .9, 0, 7); ink.fill();
-      ball(x, y, r, t.colour);
+      const vx = -Math.cos(t.dir) * t.slant, vy = -Math.sin(t.dir) * t.slant; // the knot trails behind
+      ball(x, y, r, t.colour, Math.atan2(vy, vx || 1e-6) + Math.sin(u * 14) * .25, .12 + .3 * t.slant * t.power);
     }
-    function ball(x, y, r, colour) { // drawn longer on a turned canvas, so that it looks round on screen
+    function ball(x, y, r, colour, angle, pull) { // drawn longer on a turned canvas, so that it looks round on screen
       const f = facing(); ink.save(); ink.translate(x, y); ink.rotate(f.dir); ink.scale(1 / Math.sqrt(1 - f.slant ** 2), 1); ink.rotate(-f.dir);
-      const g = ink.createRadialGradient(-r * .35, -r * .4, r * .05, 0, 0, r * 1.1);
-      g.addColorStop(0, '#fff'); g.addColorStop(.22, colour); g.addColorStop(1, colour);
-      ink.fillStyle = g; ink.beginPath(); ink.arc(0, 0, r, 0, 7); ink.fill(); ink.restore();
+      Effects.balloon(ink, r, colour, angle, pull); ink.restore();
     }
     // THE THROW. Everything about how a pull becomes a flight is here. The pull is read in the
     // plane of the screen, so turning the canvas never turns the throw. The balloon flies into
-    // the screen and leans opposite to the pull, more for a longer pull; a click flies straight in.
-    // The canvas tilt then decides the angle of impact.
+    // the screen and leans opposite to the pull: the longer the pull, the flatter it comes in.
+    // A click flies straight in. The canvas tilt then decides the angle of impact. Strength has
+    // nothing to do with the pull; it is set by its slider.
+    const FLATTEST = 75 * Math.PI / 180, pullOf = d => clamp((Math.hypot(d.px, d.py) - .02) / .45); // 0 = click, 1 = longest useful pull
     function throwOf(d) {
-      const l = Math.hypot(d.px, d.py);
-      if (l < .02) return { power: next.power, ...facing() };
-      const lean = clamp((l - .02) / .45) * .95;
-      return { power: clamp(.12 + l / .5), ...view.impact([-d.px / l * lean, -d.py / l * lean, -Math.sqrt(1 - lean * lean)]) };
+      const l = Math.hypot(d.px, d.py), a = pullOf(d) * FLATTEST;
+      return { power: next.power, ...(l < .02 ? facing() : view.impact([-d.px / l * Math.sin(a), -d.py / l * Math.sin(a), -Math.cos(a)])) };
     }
     function aim(k, A) {
-      const p = throwOf(drag), X = v => (v + A / 2) * k, x = X(drag.x0), y = drag.y0 * k, hx = X(drag.x), hy = drag.y * k, r = radius(next.size) * k;
-      // expected puddle: round for a head-on hit, longer the more slanted the impact
-      const c = spread({ ...next, power: p.power }).core * k, shift = c * p.slant * .6;
-      ink.lineCap = 'round'; ink.fillStyle = next.colour; ink.globalAlpha = .3; ink.beginPath(); ink.ellipse(x + Math.cos(p.dir) * shift, y + Math.sin(p.dir) * shift, c * stretch(p.slant), c, p.dir, 0, 7); ink.fill(); ink.globalAlpha = 1;
-      if (Math.hypot(drag.px, drag.py) >= .02) {
-        for (const [col, lw] of [['#fff', .009], ['#1d1a17', .004]]) { ink.strokeStyle = col; ink.lineWidth = k * lw; ink.beginPath(); ink.moveTo(hx, hy); ink.lineTo(x + (x - hx) * .7, y + (y - hy) * .7); ink.stroke(); }
-        const label = `Strength ${Math.round(p.power * 100)}`; ink.font = `700 ${k * .03}px "Familjen Grotesk",sans-serif`; ink.lineWidth = k * .008; ink.lineJoin = 'round';
-        ink.strokeStyle = '#fff'; ink.textAlign = 'center'; const ly = hy + (y > hy ? -r - k * .018 : r + k * .04); // clear of the pull line
-        ink.strokeText(label, hx, ly); ink.fillStyle = '#1d1a17'; ink.fillText(label, hx, ly);
+      const p = throwOf(drag), x = drag.x0 + A / 2, y = drag.y0, l = Math.hypot(drag.px, drag.py), u = pullOf(drag), pulled = l >= .02, r = radiusOf(next.size), now = calm ? 0 : seconds();
+      const hx = drag.x + A / 2, hy = drag.y;
+      ink.save(); ink.scale(k, k); Effects.target(ink, { ...next, ...p }, x, y, now, A);
+      const back = Math.atan2(hy - y, hx - x);
+      if (pulled) { // the sling: two rubber bands, thinner the further they are pulled
+        const nx = -Math.sin(back), ny = Math.cos(back), w = lerp(.011, .005, u); ink.lineCap = 'round';
+        for (const side of [-1, 1]) for (const [col, lw] of [['#fff', w + .005], ['#8a3b22', w]]) { ink.strokeStyle = col; ink.lineWidth = lw; ink.beginPath(); ink.moveTo(x + nx * side * .035, y + ny * side * .035); ink.lineTo(hx + nx * side * r * .85, hy + ny * side * r * .85); ink.stroke(); }
+        ink.strokeStyle = '#fff'; ink.lineWidth = .004; ink.setLineDash([.002, .016]); ink.lineCap = 'round'; ink.lineDashOffset = now * .12; ink.beginPath(); ink.moveTo(hx, hy); ink.lineTo(x, y); ink.stroke(); ink.setLineDash([]); ink.lineDashOffset = 0;
       }
-      ball(hx, hy, r, next.colour);
+      ink.restore();
+      ball(hx * k, hy * k, r * k, next.colour, pulled ? back : -1.2, pulled ? .35 * u : 0);
+      if (!pulled) return;
+      ink.save(); ink.scale(k, k); Effects.angle(ink, hx + (hx < A / 2 ? -1 : 1) * (r * 1.3 + .1), hy, Math.asin(p.slant)); ink.restore(); // beside the balloon, on the outer side
     }
+
+    // ---------- sound ----------
+    // Browsers allow sound only after the first click or key press, so it is set up then.
+    let sound = null, quiet = false; try { quiet = localStorage.getItem('paint-balloon:quiet') === '1'; } catch { }
+    const panOf = x => clamp(x / aspectOf(H.now.canvas) * 1.4, -.8, .8);
+    function play(name, ...args) { if (sound && !quiet && sound.ctx.state === 'running') sound[name](...args); }
+    function wake() { if (quiet) return; try { sound ??= makeSound(new AudioContext()); sound.on = true; if (sound.ctx.state === 'suspended') sound.ctx.resume(); } catch { } } // no sound device: go on in silence
+    function mute(v) { quiet = v; try { localStorage.setItem('paint-balloon:quiet', v ? '1' : '0'); } catch { } if (v) { if (sound) sound.on = false; } else wake(); $('sound').textContent = v ? 'Sound: off' : 'Sound: on'; }
+    addEventListener('pointerdown', wake, true); addEventListener('keydown', wake, true);
+    $('sound').onclick = () => mute(!quiet); mute(quiet);
 
     // ---------- mouse ----------
     const centre = () => { const b = stage.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; };
@@ -181,7 +227,7 @@
       stage.setPointerCapture(e.pointerId);
     });
     stage.addEventListener('pointermove', e => {
-      if (!drag) return;
+      if (!drag) { hover = null; if (tool === 'throw' && !sel && !e.target.closest('button,#banner')) { const [x, y] = at(e); if (Math.abs(x) <= aspectOf(H.now.canvas) / 2 && y >= 0 && y <= 1) hover = { x, y, at: seconds() }; } if (!hover) repaint = true; return; }
       if (drag.kind === 'turn') {
         const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
         if (Math.abs(dx) + Math.abs(dy) > 3) lastRight = 0; // a real drag is not half of a double click
@@ -196,18 +242,20 @@
         else if (m) tweak(m.kind === 'tape' ? { x1: m.x1 + dx, y1: m.y1 + dy, x2: m.x2 + dx, y2: m.y2 + dy } : { x: m.x + dx, y: m.y + dy }, true);
         return;
       }
+      const moved = Math.hypot(x - drag.x, y - drag.y); if (drag.kind === 'tape') play('unroll', moved);
       drag.x = x; drag.y = y; drag.px = (e.clientX - drag.sx) / S; drag.py = (e.clientY - drag.sy) / S; // pull in screen space
-      if (drag.kind === 'throw' && Math.hypot(drag.px, drag.py) >= .02) { next.power = throwOf(drag).power; values(); } // the strength slider follows the pull
+      if (drag.kind === 'throw' && Math.hypot(drag.px, drag.py) >= .02) play('stretch', pullOf(drag), moved);
       if (drag.kind === 'stencil' && next.shape === 'outline') { const q = drag.pts.at(-1); if (Math.hypot(x - q[0], y - q[1]) > .008 && drag.pts.length < 600) drag.pts.push([x, y]); }
       if (drag.kind !== 'throw') drag.draft = draft(drag);
     });
     stage.addEventListener('pointerup', e => {
       if (!drag || e.button !== drag.button) return;
-      const d = drag; drag = null; repaint = true;
+      const d = drag; drag = null; hover = null; repaint = true;
       if (d.kind === 'move') H.commit();
       else if (d.kind === 'throw') toss(d);
-      else if (d.kind !== 'turn') { const m = draft(d); if (m) append(m); }
+      else if (d.kind !== 'turn') { const m = draft(d); if (m) { append(m); play('stick', panOf(m.x ?? m.x1)); if (!calm) entering = [{ kind: 'drop', m: H.now.items.at(-1), at: seconds(), dur: .18, height: .05 }]; } }
     });
+    stage.addEventListener('pointerleave', () => { if (hover) { hover = null; repaint = true; } });
     stage.addEventListener('pointercancel', () => { H.commit(); drag = null; repaint = true; });
 
     function toss(d) {
@@ -230,7 +278,7 @@
     // ---------- panels ----------
     function select(id) { H.commit(); if (id) stopReplay(); sel = id; repaint = true; ui(); }
     function remove(id) { if (sel === id) sel = null; H.set({ ...H.now, items: without(H.now.items, id) }); }
-    function peel(ids) { if (ids.includes(sel)) sel = null; H.set({ ...H.now, items: [...H.now.items, { id: newId(), kind: 'peel', of: ids }] }); }
+    function peel(ids) { if (ids.includes(sel)) sel = null; stopReplay(); lift(walk(H.now.items).on.filter(m => ids.includes(m.id)), entering); H.set({ ...H.now, items: [...H.now.items, { id: newId(), kind: 'peel', of: ids }] }); }
     function putBack(ids) { H.set({ ...H.now, items: ids.reduce(unpeel, H.now.items) }); }
     function moveLayer(id, to) { // `to` = place in the bottom-to-top list, counted without the moved layer
       const t = H.now.items.find(q => q.id === id), rest = H.now.items.filter(q => q.id !== id), i = clamp(to, 0, rest.length);
@@ -402,6 +450,7 @@
       if (e.altKey && li && /^arrow(up|down)$/.test(k)) { e.preventDefault(); const i = H.now.items.findIndex(t => t.id === li.dataset.id); moveLayer(li.dataset.id, i + (k === 'arrowup' ? 1 : -1)); }
       else if (k === 'escape') { if (replay) stopReplay(); else if (drag && drag.kind !== 'move') { drag = null; repaint = true; } else select(null); }
       else if ((k === 'delete' || k === 'backspace') && sel) remove(sel);
+      else if (k === 'm') mute(!quiet);
       else if ('123'.includes(k)) useTool(['throw', 'tape', 'stencil'][k - 1]);
     });
     addEventListener('pagehide', () => { if (saveTimer) saveNow(); });
@@ -419,7 +468,7 @@
     }
     sync(); if (!kept && !calm) startReplay();
     new ResizeObserver(fit).observe(stage);
-    window.studio = { get project() { return H.now; }, get baked() { return P.done.length; }, get busy() { return active.length > 0 || !!replay || dirty; } }; // read-only, for tests
+    window.studio = { get project() { return H.now; }, get baked() { return P.done.length; }, get moving() { return motions[0]?.kind; }, get busy() { return active.length > 0 || motions.length > 0 || !!replay || dirty; } }; // read-only, for tests
     requestAnimationFrame(tick);
   }
 }

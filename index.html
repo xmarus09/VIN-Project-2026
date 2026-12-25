@@ -13,6 +13,7 @@
   <input id="name" aria-label="Painting name" maxlength="80" spellcheck="false">
   <div class="group"><button id="new">New</button><button id="open">Open</button><button id="save">Save file</button><button id="export">Export PNG</button></div>
   <div class="group"><button id="undo" title="Ctrl+Z">Undo</button><button id="redo" title="Ctrl+Shift+Z">Redo</button><button id="replay">Replay</button></div>
+  <button id="sound" title="M">Sound: on</button>
   <button id="help">Guide</button>
 </header>
 
@@ -20,7 +21,7 @@
   <div id="frame"><i class="edge t"></i><i class="edge b"></i><i class="edge l"></i><i class="edge r"></i><canvas id="gl"></canvas><canvas id="over"></canvas></div>
   <div id="banner" hidden><span></span><button id="done">Done</button></div>
   <button id="straight" hidden>Straighten canvas</button>
-  <p id="hint">Press where the balloon should land, pull back, release. Hold the right button to turn the canvas.</p>
+  <p id="hint">Press where the balloon should land, pull back to set the angle, release. Hold the right button to turn the canvas.</p>
   <p id="fail" hidden>This app needs WebGL 2. Try a current version of Chrome, Edge or Firefox on a computer with graphics acceleration turned on.</p>
 </main>
 
@@ -65,7 +66,7 @@
 
 <dialog id="d-help" aria-labelledby="t-help"><h2 id="t-help">Guide</h2>
   <dl>
-    <dt>Throw</dt><dd>Press where the balloon should land, pull back like a slingshot and release. The balloon flies away from the pull; a longer pull is stronger and flatter, and the strength slider follows it. A click throws straight into the screen with the strength already set.</dd>
+    <dt>Throw</dt><dd>Press where the balloon should land, pull back like a slingshot and release. The balloon flies away from the pull. The longer the pull, the flatter it comes in: the small drawing beside the balloon shows the angle to the canvas, from 0° for straight on. The dark patch shows the puddle, the dashed line how far most drops will fly, and the arrows which way they spray. A click throws straight into the screen. Strength is always set with its slider.</dd>
     <dt>Balloon settings</dt><dd>The preview shows what a throw with the current settings looks like. Strength sets how far paint sprays and size how much paint there is. Runny paint makes fine drops and long drips; thick paint makes heavy clumps that stay put. A soft skin bursts evenly all round; a tough one tears in a few places and shoots jets.</dd>
     <dt>Turn the canvas</dt><dd>Hold the right mouse button and drag to tilt. Add Shift to spin. Double right-click to straighten. The throw keeps its direction on screen, so the same throw makes a longer, slanted splash on a tilted canvas. New balloons drip towards the lowest edge. Paint that has landed stays put.</dd>
     <dt>Change a balloon</dt><dd>Click its layer, then move the sliders, pick a colour or drag it on the canvas. “Burst differently” keeps the settings and gives a new splash.</dd>
@@ -74,7 +75,7 @@
     <dt>Canvas size</dt><dd>Pick a format, or choose “Custom size” and type the width and height in pixels. You can change it at any time: paint keeps its place from the centre, and paint beyond the edge comes back when the canvas gets wider again.</dd>
     <dt>Replay</dt><dd>Throws the whole painting again from an empty canvas. “Stop” or Esc jumps to the finished painting.</dd>
     <dt>Keep your work</dt><dd>Paintings are saved in this browser by themselves. “Save file” gives you a project you can open again, “Export PNG” a finished picture.</dd>
-    <dt>Keys</dt><dd>Ctrl+Z undo, Ctrl+Shift+Z redo, 1 to 3 choose a tool, Delete removes the selection, Esc ends editing.</dd>
+    <dt>Keys</dt><dd>Ctrl+Z undo, Ctrl+Shift+Z redo, 1 to 3 choose a tool, M turns sound on or off, Delete removes the selection, Esc ends editing.</dd>
   </dl><div class="end"><button data-close class="main">Start painting</button></div></dialog>
 
 <script src="burst.js"></script>
@@ -82,6 +83,8 @@
 <script src="project.js"></script>
 <script src="painter.js"></script>
 <script src="view.js"></script>
+<script src="sound.js"></script>
+<script src="effects.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

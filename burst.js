@@ -32,6 +32,10 @@ function spread(t) {
   const core = lerp(.28, .6, t.power) * Math.pow(Re, .2) * D / 2 / CANVAS_M; // how far the sheet spreads
   return { We, Re, K, splash, core };
 }
+const radiusOf = size => diameter(size) / 2 / CANVAS_M; // of the balloon itself, in canvas units
+const forward = (slant, turn) => Math.pow(1 + .85 * slant * Math.cos(turn), 1.7); // slanted throws spray forward
+// How far most of the drops fly in direction a. For aiming; the burst itself adds chance.
+const reach = (t, a, core, splash) => core * (.7 + 1.5 * lerp(.12, 1.8, splash) * forward(t.slant, a - t.dir));
 
 // t = {x, y, dir, slant, power, size, visc, skin, g, seed}; slant to skin are 0..1,
 // slant 0 = straight on, 1 = grazing.
@@ -53,7 +57,7 @@ function burst(t) {
     for (const q of tears) { const d = Math.atan2(Math.sin(a - q), Math.cos(a - q)); s += Math.exp(-d * d * lerp(5, 30, t.skin)); }
     return lerp(1, .04 + 3.6 * Math.min(1, s), t.skin);
   };
-  const push = a => Math.pow(1 + .85 * fwd * Math.cos(a - t.dir), 1.7); // slanted throws spray forward
+  const push = a => forward(fwd, a - t.dir);
 
   // 3. The puddle: overlapping lobes around the impact, stretched along the throw.
   const st = stretch(fwd), thin = Math.pow(st, -.25), ox = cs * core * fwd * .5, oy = sn * core * fwd * .5;
@@ -70,10 +74,10 @@ function burst(t) {
   const n = Math.round(lerp(12, 62, splash) * lerp(1.35, .45, t.visc));
   for (let i = 0; i < n; i++) {
     const a = (i + gauss() * .8) / n * 6.283, e = jet(a) * push(a) * Math.exp(gauss() * lerp(.4, .9, t.skin));
-    const reach = core * lerp(.12, 1.8, splash) * e, w0 = core * lerp(.045, .1, R()) * lerp(.65, 2, t.visc);
+    const far = core * lerp(.12, 1.8, splash) * e, w0 = core * lerp(.045, .1, R()) * lerp(.65, 2, t.visc);
     const bend = gauss() * .3, x0 = t.x + ox * .7, y0 = t.y + oy * .7;
     const at = d => { const b = a + bend * d / (core * 3); return [x0 + Math.cos(b) * d, y0 + Math.sin(b) * d, b]; };
-    const from = core * .7, len = reach * lerp(.35, .75, t.visc * .7 + R() * .3); // thick paint holds longer threads
+    const from = core * .7, len = far * lerp(.35, .75, t.visc * .7 + R() * .3); // thick paint holds longer threads
     for (let u = 0, j = 0; u < 1 && j < 220; j++) {     // step length follows the thread's width, so it never breaks into dots
       const [x, y, b] = at(from + len * u);
       const w = w0 * (Math.pow(1 - u, 2.2) * 1.5 + .17 + .06 * Math.sin(u * 13 + i));
@@ -85,7 +89,7 @@ function burst(t) {
     // Drops that flew on. Farther drops are smaller and land at a flatter angle, so they are longer.
     const drops = Math.floor(lerp(.4, 7, splash) * Math.pow(e, .6) * lerp(1.7, .4, t.visc) + R());
     for (let j = 0; j < drops; j++) {
-      const f = Math.pow(R(), 1.5), d = from + len + reach * lerp(.1, 2.6, f);
+      const f = Math.pow(R(), 1.5), d = from + len + far * lerp(.1, 2.6, f);
       const [x, y, b] = at(d), aa = b + gauss() * .07;
       const r = w0 * lerp(.75, .13, Math.sqrt(f)) * lerp(.5, 1.25, R());
       const alpha = lerp(1.4, .3, clamp(f * .7 + fwd * .45 * Math.max(0, Math.cos(b - t.dir)) + .15 * R())); // impact angle

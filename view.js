@@ -3,7 +3,7 @@
 'use strict';
 function makeView(frame) {
   const MAX = 72 * Math.PI / 180; // steeper than this, the canvas would be seen edge-on
-  let ax = 0, ay = 0, spin = 0, w = 1, h = 1, depth = 1600, roomX = 1, roomY = 1, zoom = 1, m = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  let ax = 0, ay = 0, spin = 0, w = 1, h = 1, depth = 1600, roomX = 1, roomY = 1, zoom = 1, m = [1, 0, 0, 0, 1, 0, 0, 0, 1], jolt = '';
   const update = () => {
     // m = rotateX(ax) * rotateY(ay) * rotateZ(spin), row by row, matching the CSS transform below
     const cx = Math.cos(ax), sx = Math.sin(ax), cy = Math.cos(ay), sy = Math.sin(ay), cz = Math.cos(spin), sz = Math.sin(spin);
@@ -17,7 +17,7 @@ function makeView(frame) {
       bx = Math.max(bx, Math.abs(m[0] * x + m[1] * y) / 2 * k); by = Math.max(by, Math.abs(m[3] * x + m[4] * y) / 2 * k);
     }
     zoom = Math.min(1, roomX / bx, roomY / by);
-    frame.style.transform = `scale(${zoom}) perspective(${depth}px) rotateX(${ax}rad) rotateY(${ay}rad) rotateZ(${spin}rad)`;
+    frame.style.transform = `scale(${zoom}) perspective(${depth}px) rotateX(${ax}rad) rotateY(${ay}rad) rotateZ(${spin}rad)${jolt}`;
   };
   const toCanvas = v => [0, 1, 2].map(i => m[i] * v[0] + m[3 + i] * v[1] + m[6 + i] * v[2]); // screen direction -> canvas direction
   return {
@@ -25,6 +25,8 @@ function makeView(frame) {
     tilt(dx, dy) { ax = clamp(ax - dy * .006, -MAX, MAX); ay = clamp(ay + dx * .006, -MAX, MAX); update(); },
     spin(a) { spin += a; update(); },
     reset() { spin = Math.atan2(Math.sin(spin), Math.cos(spin)); const a = [ax, ay, spin]; return u => { [ax, ay, spin] = a.map(v => v * (1 - u)); update(); }; },
+    // The canvas gives a little when a balloon hits it. Only for show: aiming ignores it.
+    shake(x, y) { const j = x || y ? ` rotateX(${x}rad) rotateY(${y}rad)` : ''; if (j !== jolt) { jolt = j; update(); } },
     get turned() { return Math.abs(ax) + Math.abs(ay) + Math.abs(spin) > .01; },
     // Gravity along the canvas surface: length 1 when upright, near 0 when laid flat.
     get gravity() { const g = toCanvas([0, 1, 0]); return [g[0], g[1]]; },
