@@ -19,6 +19,7 @@ const blank = () => ({ v: 2, id: newId(), name: 'Untitled painting', count: 0, c
 
 // Everything lives in one list, `items`, in the order it happened (bottom to top):
 //   balloon          paint thrown at the canvas
+//   brush            handwriting: one or more strokes made shortly after each other
 //   tape, stencil    protects the canvas from the balloons above it in the list ...
 //   peel             ... up to the place where it is peeled off again
 //   cut              a hole in all tape and stencils that lie there at that moment
@@ -33,7 +34,7 @@ function carve(m, cut) {
   return known.get(cut);
 }
 
-// Walk the list. For each visible balloon: which masks were on the canvas when it hit.
+// Walk the list. For each visible balloon or brush layer: which masks were on the canvas when it hit.
 // `on` = the masks still on the canvas at the end; `steps` = everything that happened, for the replay.
 function walk(items) {
   let on = []; const entries = [], steps = [];
@@ -83,6 +84,11 @@ function readProject(raw) {
       x: num(o.x, -3, 3, 0), y: num(o.y, -3, 3, .5), dir: num(o.dir, -10, 10, 0), slant: num(o.slant, 0, 1, 0),
       power: num(o.power, 0, 1, .6), size: num(o.size, 0, 1, .5), visc: num(o.visc, 0, 1, .35), skin: num(o.skin, 0, 1, .3),
       g: [num(o.g?.[0], -1, 1, 0), num(o.g?.[1], -1, 1, 1)], seed: num(o.seed, 0, 2 ** 31, 1) | 0 };
+    if (o.kind === 'brush') {
+      const strokes = Array.isArray(o.strokes) ? o.strokes.slice(0, 400).map(s => Array.isArray(s) ? s.slice(0, 3000).map(q => [num(q?.[0], -4, 4, 0), num(q?.[1], -4, 4, 0)]) : []).filter(s => s.length) : [];
+      return strokes.length ? { ...base, colour: hex(o.colour, '#16151a'), x: num(o.x, -3, 3, 0), y: num(o.y, -3, 3, 0), size: num(o.size, 0, 1, .3), visc: num(o.visc, 0, 1, .6),
+        g: [num(o.g?.[0], -1, 1, 0), num(o.g?.[1], -1, 1, 1)], seed: num(o.seed, 0, 2 ** 31, 1) | 0, strokes } : null;
+    }
     if (o.kind === 'tape') return { ...base, x1: num(o.x1, -3, 3, 0), y1: num(o.y1, -3, 3, 0), x2: num(o.x2, -3, 3, 0), y2: num(o.y2, -3, 3, 1), w: num(o.w, .005, .5, .06) };
     if (o.kind === 'peel') return Array.isArray(o.of) ? { id: base.id, kind: 'peel', of: o.of.filter(q => typeof q === 'string') } : null;
     if (o.kind === 'cut' && o.shape === 'strip') return { ...base, shape: 'strip', x1: num(o.x1, -3, 3, 0), y1: num(o.y1, -3, 3, 0), x2: num(o.x2, -3, 3, 0), y2: num(o.y2, -3, 3, 1), w: num(o.w, .005, .5, .06) };
@@ -90,7 +96,7 @@ function readProject(raw) {
     if (!['stencil', 'cut'].includes(o.kind) || !SHAPES.includes(o.shape)) return null;
     const pts = o.shape === 'outline' && Array.isArray(o.pts) ? o.pts.slice(0, 600).map(q => [num(q?.[0], -9, 9, 0), num(q?.[1], -9, 9, 0)]) : undefined;
     if (o.shape === 'outline' && (!pts || pts.length < 3)) return null;
-    return { ...base, shape: o.shape, inside: !!o.inside, x: num(o.x, -3, 3, 0), y: num(o.y, -3, 3, .5), r: num(o.r, .01, 3, .2), rot: num(o.rot, -10, 10, 0), ...(pts && { pts }), ...(o.sx && { sx: num(o.sx, .01, 1, 1), sy: num(o.sy, .01, 1, 1) }) };
+    return { ...base, shape: o.shape, inside: !!o.inside, x: num(o.x, -3, 3, 0), y: num(o.y, -3, 3, .5), r: num(o.r, .001, 3, .2), rot: num(o.rot, -10, 10, 0), ...(pts && { pts }), ...(o.sx && { sx: num(o.sx, .01, 1, 1), sy: num(o.sy, .01, 1, 1) }) };
   }).filter(Boolean);
   const known = new Set(p.items.filter(isMask).map(m => m.id));
   p.items = p.items.map(o => o.kind === 'peel' ? { ...o, of: o.of.filter(q => known.has(q)) } : o).filter(o => o.kind !== 'peel' || o.of.length);
@@ -98,8 +104,8 @@ function readProject(raw) {
   return p;
 }
 
-// Files are laid out for reading: indented, with short lists of numbers on one line.
-const writeProject = p => JSON.stringify(p, null, 2).replace(/\[[^\[\]{}"]*\]/g, list => list.replace(/\s+/g, ' '));
+// Files are laid out for reading: indented, with lists of numbers on one line.
+const writeProject = p => { const flat = list => list.replace(/\s+/g, ' '); return JSON.stringify(p, null, 2).replace(/\[[^\[\]{}"]*\]/g, flat).replace(/\[(\s*\[[^\[\]{}"]*\],?)+\s*\]/g, flat); };
 
 // Undo and redo. `set(state)` is a finished change; `preview(state)` is a change still in
 // progress, such as a slider being dragged, which becomes one single undo step.

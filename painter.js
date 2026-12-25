@@ -64,6 +64,7 @@ function makeStore(R) {
       if (bursts.size > 300) { const [k, o] = bursts.entries().next().value; R.free(o.g); bursts.delete(k); }
       return c;
     },
+    forget(t) { const c = bursts.get(t); if (c) { R.free(c.g); bursts.delete(t); } },
     cover(list) { // white where these masks cover the canvas, black again where a sheet that is gone lay over them
       if (!list.length) return none;
       for (const [k, t] of masks) if (alike(k, list)) { masks.delete(k); masks.set(k, t); return t; }

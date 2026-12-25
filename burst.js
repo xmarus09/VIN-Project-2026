@@ -45,6 +45,7 @@ const reach = (t, a, core, splash) => core * (.7 + 1.5 * lerp(.12, 1.8, splash) 
 // slant 0 = straight on, 1 = grazing.
 // dir and slant say how the flight met the canvas at the tilt it had at that moment.
 function burst(t) {
+  if (t.strokes) return brushwork(t);
   const R = rng(t.seed), gauss = () => (R() + R() + R() + R() - 2) * 1.0;
   const out = [];
   const add = (x, y, rx, ry, rot, time, k = 1) => out.push({ x, y, rx, ry, rot, time, k });
@@ -135,4 +136,42 @@ function burst(t) {
   }
   out.sort((a, b) => a.time - b.time);
   return { stamps: out, end: out[out.length - 1].time + .08, core, splash, We, Re, K, cx: t.x + ox, cy: t.y + oy };
+}
+
+// BRUSH. Handwriting becomes stamps too, close enough together to fuse into one line, so it
+// mixes, shines and lies on tape like the paint of a balloon.
+// t = {x, y, size, visc, g, seed, strokes}; every stroke is a list of points, moved by x, y.
+const brushRadius = size => .0015 + .032 * Math.pow(size, 1.6);
+function brushwork(t) {
+  const R = rng(t.seed), out = [], runny = clamp((.5 - t.visc) / .5), r = t.r ?? brushRadius(t.size) * lerp(1, 1.35, runny); // runny paint spreads
+  const add = (x, y, rx, ry, rot, time, k) => out.push({ x: x + t.x, y: y + t.y, rx, ry, rot, time, k });
+  const step = r * .5, line = []; let time = .02;
+  for (const pts of t.strokes) {
+    if (pts.length < 2) { add(...pts[0], r, r, 0, time, 1); line.push([...pts[0], time]); time += .1; continue; }
+    // Curves through the middle of each pair of points smooth out the steps of the mouse.
+    const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; let p = pts[0], left = 0;
+    const go = q => {
+      const d = Math.hypot(q[0] - p[0], q[1] - p[1]), a = Math.atan2(q[1] - p[1], q[0] - p[0]);
+      for (; left <= d; left += step) { const u = d ? left / d : 0, x = lerp(p[0], q[0], u), y = lerp(p[1], q[1], u), w = r * (1 + .08 * (R() - .5)); time += step / 2.2; add(x, y, w, w, a, time, .42); line.push([x, y, time]); }
+      left -= d; p = q;
+    };
+    for (let i = 1; i < pts.length; i++) {
+      const a = p, c = pts[i - 1], b = i < pts.length - 1 ? mid(pts[i], c) : pts[i];
+      const from = i === 1 ? pts[0] : mid(pts[i - 2], pts[i - 1]), n = Math.max(1, Math.min(12, Math.ceil(Math.hypot(b[0] - from[0], b[1] - from[1]) / step)));
+      for (let j = 1; j <= n; j++) { const u = j / n, v = 1 - u; go([v * v * from[0] + 2 * u * v * c[0] + u * u * b[0], v * v * from[1] + 2 * u * v * c[1] + u * u * b[1]]); }
+    }
+    time += .06;
+  }
+  const slow = Math.min(1, 3 / time); for (const s of out) s.time *= slow; // long handwriting is replayed faster
+
+  // Runny paint drips from a few places, towards the edge that was lowest.
+  const pull = Math.hypot(t.g[0], t.g[1]), slope = clamp((pull - .33) / .6), ux = pull ? t.g[0] / pull : 0, uy = pull ? t.g[1] / pull : 1;
+  const drips = slope < .03 ? 0 : Math.round(line.length * step * 9 * runny * lerp(.7, 1.3, R()));
+  for (let i = 0; i < drips; i++) {
+    const [x, y, at] = line[Math.floor(R() * line.length)], length = r * lerp(3, 16, R() ** 1.6) * lerp(.6, 1.4, runny) * slope, w = r * lerp(.42, .6, R()), m = Math.ceil(length / (w * .5));
+    for (let j = 0; j <= m; j++) { const u = j / m, d = r * .5 + length * u; add(x + ux * d, y + uy * d, w * lerp(1.1, .8, u), w, Math.atan2(uy, ux), at * slow + .15 + 1.6 * (1 - Math.pow(1 - u, .5)), .42); }
+    add(x + ux * (r * .5 + length), y + uy * (r * .5 + length), w * 1.5, w * 1.15, Math.atan2(uy, ux), at * slow + 1.75, 1); // bead at the end
+  }
+  out.sort((a, b) => a.time - b.time);
+  return { stamps: out, end: out.at(-1).time + .08, core: 1e-5, splash: 0, cx: -20, cy: -20 }; // no impact: its centre is far away
 }

@@ -6,7 +6,7 @@ A painting app for desktop web browsers. You throw paint balloons at a canvas; e
 
 | File | What it does |
 | --- | --- |
-| `burst.js` | Burst model: turns one throw and its random seed into about 4,000 drops, threads and drips |
+| `burst.js` | Burst model: turns one throw and its random seed into about 4,000 drops, threads and drips; handwriting with the brush uses the same drops |
 | `render.js` | WebGL 2 paint: fuses drops, mixes colours, drags wet paint, lights the relief |
 | `painter.js` | Keeps the picture in step with the layers, redrawing only from the first change; paint on tape and stencils; PNG export |
 | `project.js` | Project data, undo and redo, checking of opened files, saving in the browser |
@@ -20,6 +20,6 @@ A painting app for desktop web browsers. You throw paint balloons at a canvas; e
 | `app.js` | Mouse, panels, replay, files and keyboard |
 | `samples/` | Sample outputs: a project file and the picture exported from it |
 
-The picture is never stored as pixels. A project is one list of balloons, tape, stencils, cuts and peels in the order they happened, so undo, editing, replay, saving and large exports all redraw from that list. A throw is aimed in the plane of the screen: the length of the pull sets the falling angle, and the tilt of the canvas changes how it hits (`throwOf` in `app.js`). The formulas follow drop-impact physics, but their constants are tuned by eye.
+The picture is never stored as pixels. A project is one list of balloons, brush strokes, tape, stencils, cuts and peels in the order they happened, so undo, editing, replay, saving and large exports all redraw from that list. A throw is aimed in the plane of the screen: the length of the pull sets the falling angle, and the tilt of the canvas changes how it hits (`throwOf` in `app.js`). The formulas follow drop-impact physics, but their constants are tuned by eye.
 
 The typeface loads from Google Fonts; without a connection the system typeface is used.

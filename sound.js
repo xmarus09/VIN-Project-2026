@@ -36,7 +36,9 @@ function makeSound(ctx) {
     ctx, out: limit,
     set on(v) { out.gain.setTargetAtTime(v ? 2.6 : 0, ctx.currentTime, .01); },
     stretch(power, speed) { const t = ctx.currentTime; rubber.frequency.setTargetAtTime(28 + 60 * power, t, .03); rubberTone.frequency.setTargetAtTime(380 + 1100 * power, t, .03); pulse(rubberGain, clamp(speed * 9, 0, .5)); },
-    unroll(speed) { pulse(rollGain, clamp(speed * 6, 0, .18)); },
+    unroll(speed) { rollTone.frequency.value = 2300; pulse(rollGain, clamp(speed * 6, 0, .18)); },
+    wipe(speed) { rollTone.frequency.value = 800; pulse(rollGain, clamp(speed * 4, 0, .09)); }, // a wet brush
+    brush(dur, at = ctx.currentTime) { noise(at, dur, { from: 700, to: 950, q: .8, gain: .07, attack: .05 }); },
     fly(t, dur, pan = 0, at = ctx.currentTime) { noise(at, dur, { from: 350, to: 900 + 1300 * t.power, q: 1.4, gain: .08 + .3 * t.power, attack: dur * .8, pan }); },
     burst(t, pan = 0, at = ctx.currentTime) {
       const { splash } = spread(t), thin = 1 - t.visc, level = lerp(.35, 1, t.power) * lerp(.6, 1, t.size);

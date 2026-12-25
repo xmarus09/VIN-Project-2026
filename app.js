@@ -3,7 +3,7 @@
 // loop notices and asks the painter to bring the picture up to date.
 'use strict';
 {
-  const $ = id => document.getElementById(id), KEYS = ['power', 'size', 'visc', 'skin'];
+  const $ = id => document.getElementById(id), KEYS = ['power', 'size', 'visc', 'skin'], BRUSH = { bsize: 'size', bvisc: 'visc' }; // sliders of the brush and what they set
   const COLOURS = { Red: '#d3202a', Orange: '#f2622a', Yellow: '#f3b515', Green: '#3c8c3a', Teal: '#0d7f77', Blue: '#1747b8', Pink: '#e9638f', Black: '#16151a', White: '#fbf8f1' };
   const ICON = {
     eye: '<svg viewBox="0 0 24 24"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/></svg>',
@@ -17,7 +17,7 @@
   if (!R) { frame.hidden = $('hint').hidden = true; $('fail').hidden = false; }
   else {
     const view = makeView(frame), show = makeShow(R, $('gl'), { calm, play: (name, at, ...args) => play(name, ...args), onHit: (t, at) => jolts.push({ t, at }) }), P = show.P;
-    const next = { power: .6, size: .5, visc: .35, skin: .3, colour: COLOURS.Red, tapew: .06, shape: 'circle', inside: true, cut: 'strip', cutw: .06 }; // settings for the next throw or mask
+    const next = { power: .6, size: .5, visc: .35, skin: .3, colour: COLOURS.Red, tapew: .06, shape: 'circle', inside: true, cut: 'strip', cutw: .06, bsize: .3, bvisc: .6 }; // settings for the next throw or mask
     let tool = 'throw', sel = null;       // sel = id of the selected layer or mask
     let drag = null, animateNew = false;
     let picking = false;                  // the next click takes a colour from the painting
@@ -26,9 +26,10 @@
 
     // ---------- state ----------
     const H = makeHistory(blank(), final => { dirty = true; show.replay = null; if (final) { ui(); saveSoon(); } else values(); });
-    const chosen = () => H.now.items.find(o => o.id === sel), layer = () => { const o = chosen(); return o?.kind === 'balloon' ? o : undefined; }, mask = () => { const o = chosen(); return o && (isMask(o) || o.kind === 'cut') ? o : undefined; }; // tape, stencil or cut
+    const chosen = () => H.now.items.find(o => o.id === sel), layer = () => { const o = chosen(); return o?.colour ? o : undefined; }, mask = () => { const o = chosen(); return o && (isMask(o) || o.kind === 'cut') ? o : undefined; }; // tape, stencil or cut
     // Five decimals are finer than any pixel and keep project files readable
-    const neat = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'number' ? Math.round(v * 1e5) / 1e5 : k === 'g' ? v.map(q => Math.round(q * 1e5) / 1e5) : k === 'pts' ? v.map(p => p.map(q => Math.round(q * 1e4) / 1e4)) : v]));
+    const fine = pts => pts.map(p => p.map(q => Math.round(q * 1e4) / 1e4));
+    const neat = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'number' ? Math.round(v * 1e5) / 1e5 : k === 'g' ? v.map(q => Math.round(q * 1e5) / 1e5) : k === 'pts' ? fine(v) : k === 'strokes' ? v.map(fine) : v]));
     const change = (id, patch) => ({ ...H.now, items: H.now.items.map(o => o.id === id ? { ...o, ...neat(patch) } : o) });
     const append = o => { const n = H.now.count + 1; H.set({ ...H.now, count: n, items: [...H.now.items, { id: newId(), n, hidden: false, ...neat(o) }] }); };
     // Change the selected thing, or the settings for the next one.
@@ -87,6 +88,10 @@
       if (show.replay) { if (show.next(now)) ui(); repaint = true; }
       if (levelling) { const u = clamp((now - levelling.at) / .3); levelling.go(1 - (1 - u) ** 3); repaint = true; if (u === 1) { levelling = null; $('straight').hidden = true; } }
       if (show.tidy(now)) repaint = true;
+      if (drag?.fresh) { // the stroke so far
+        drag.fresh = false; if (show.draft) show.store.forget(show.draft.t);
+        show.draft = { t: { ...brushOf(), x: 0, y: 0, strokes: [drag.pts] }, m: walk(H.now.items).on }; repaint = true;
+      }
       const picture = show.active.length || repaint;
       if (picture) { show.paint(now, show.replay ? show.replay.on : walk(H.now.items).on, view.light, view.eye, !!sel); repaint = false; }
       if (picture || drag || show.motions.length || hover && now - hover.at < 2) overlay(now);
@@ -111,6 +116,7 @@
       if (hover && !drag && !sel && !show.replay && tool === 'throw' && !show.active.some(a => a.time < .8)) { // what a click here would do
         ink.globalAlpha = .6 * (1 - clamp((now - hover.at - 1.3) / .4)); if (ink.globalAlpha > .01) Effects.target(ink, { ...next, ...facing() }, hover.x + A / 2, hover.y, A, 1 / view.near);
       }
+      if (hover && !drag && !sel && !show.replay && tool === 'brush') for (const [c, w] of [['#fff', .004], ['#1d1a17', .002]]) { ink.strokeStyle = c; ink.lineWidth = w / view.near; ink.beginPath(); ink.arc(hover.x + A / 2, hover.y, brushRadius(next.bsize), 0, 7); ink.stroke(); }
       ink.restore();
       const t = layer();
       if (t) { // ring around the balloon being edited
@@ -118,7 +124,14 @@
       }
       if (drag?.kind === 'throw') aim(k, A);
     }
-    function ring(t, k, A, shift) { ink.lineDashOffset = shift; ink.beginPath(); ink.arc((t.x + A / 2) * k, t.y * k, k * lerp(.05, .11, t.size), 0, 7); ink.stroke(); }
+    function ring(t, k, A, shift) {
+      ink.lineDashOffset = shift; ink.beginPath();
+      if (t.strokes) { // a box around the handwriting
+        let [l, u, r, d] = [9, 9, -9, -9]; for (const s of t.strokes) for (const [x, y] of s) { l = Math.min(l, x); r = Math.max(r, x); u = Math.min(u, y); d = Math.max(d, y); }
+        const m = brushRadius(t.size) + .015; ink.rect((l + t.x + A / 2 - m) * k, (u + t.y - m) * k, (r - l + 2 * m) * k, (d - u + 2 * m) * k);
+      } else ink.arc((t.x + A / 2) * k, t.y * k, k * lerp(.05, .11, t.size), 0, 7);
+      ink.stroke();
+    }
     function sticker(m, k, A, filled) {
       if (m.kind === 'cut') { // a dashed line, like on paper to be cut
         maskPath(ink, m, k, A); if (!m.id) { ink.fillStyle = '#0003'; ink.fill(); }
@@ -182,13 +195,13 @@
         if (Math.abs(x) > A / 2 || y < 0 || y > 1) return;
         stopReplay(); $('hint').classList.add('gone');
         if (sel) drag = { kind: 'move', x, y };
-        else drag = { kind: tool, x0: x, y0: y, x, y, pts: [[x, y]], sx: e.clientX, sy: e.clientY, px: 0, py: 0 };
-        drag.button = 0;
+        else drag = { kind: tool, x0: x, y0: y, x, y, pts: [[x, y]], sx: e.clientX, sy: e.clientY, px: 0, py: 0, at: seconds() };
+        drag.button = 0; drag.fresh = drag.kind === 'brush';
       } else return;
       stage.setPointerCapture(e.pointerId);
     });
     stage.addEventListener('pointermove', e => {
-      if (!drag) { hover = null; if (picking) loupe(e); else if (tool === 'throw' && !sel && !e.target.closest('button,#banner')) { const [x, y] = at(e); if (Math.abs(x) <= aspectOf(H.now.canvas) / 2 && y >= 0 && y <= 1) hover = { x, y, at: seconds() }; } if (!hover) repaint = true; return; }
+      if (!drag) { hover = null; if (picking) loupe(e); else if ((tool === 'throw' || tool === 'brush') && !sel && !e.target.closest('button,#banner')) { const [x, y] = at(e); if (Math.abs(x) <= aspectOf(H.now.canvas) / 2 && y >= 0 && y <= 1) hover = { x, y, at: seconds() }; } if (!hover) repaint = true; return; }
       if (drag.kind === 'pan') { view.pan(e.clientX - drag.sx, e.clientY - drag.sy); drag.sx = e.clientX; drag.sy = e.clientY; return; }
       if (drag.kind === 'turn') {
         const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
@@ -204,10 +217,14 @@
         else if (m && m.shape !== 'full') tweak('x1' in m ? { x1: m.x1 + dx, y1: m.y1 + dy, x2: m.x2 + dx, y2: m.y2 + dy } : { x: m.x + dx, y: m.y + dy }, true);
         return;
       }
+      if (drag.kind === 'brush') { // every position of the mouse, also those between two frames
+        for (const q of e.getCoalescedEvents?.() ?? [e]) { const p = at(q), l = drag.pts.at(-1), d = Math.hypot(p[0] - l[0], p[1] - l[1]); if (d > .0025 && drag.pts.length < 3000) { drag.pts.push(p); drag.fresh = true; play('wipe', d); } }
+        return;
+      }
       const moved = Math.hypot(x - drag.x, y - drag.y); if (drag.kind === 'tape') play('unroll', moved);
       drag.x = x; drag.y = y; drag.px = (e.clientX - drag.sx) / S; drag.py = (e.clientY - drag.sy) / S; // pull in screen space
       if (drag.kind === 'throw' && Math.hypot(drag.px, drag.py) >= .02) play('stretch', pullOf(drag), moved);
-      if (shapeFor(drag.kind) === 'outline') { const q = drag.pts.at(-1); if (Math.hypot(x - q[0], y - q[1]) > .008 && drag.pts.length < 600) drag.pts.push([x, y]); }
+      if (shapeFor(drag.kind) === 'outline') { const q = drag.pts.at(-1); if (Math.hypot(x - q[0], y - q[1]) > .008 / view.near && drag.pts.length < 600) drag.pts.push([x, y]); }
       drag.even = e.shiftKey; // as wide as high
       if (drag.kind !== 'throw') drag.draft = draft(drag);
     });
@@ -216,6 +233,7 @@
       const d = drag; drag = null; hover = null; repaint = true;
       if (d.kind === 'move') H.commit();
       else if (d.kind === 'throw') toss(d);
+      else if (d.kind === 'brush') write(d);
       else if (d.kind === 'cut') { const m = draft(d); if (m) makeCut(m); }
       else if (d.kind !== 'turn' && d.kind !== 'pan') { const m = draft(d); if (m) place(m); }
     });
@@ -231,12 +249,22 @@
     const hold = v => { space = v; stage.classList.toggle('grab', v); };
     addEventListener('keyup', e => { if (e.key === ' ') hold(false); }); addEventListener('blur', () => hold(false));
     stage.addEventListener('pointerleave', () => { $('loupe').hidden = true; if (hover) { hover = null; repaint = true; } });
-    stage.addEventListener('pointercancel', () => { H.commit(); drag = null; repaint = true; });
+    stage.addEventListener('pointercancel', () => { H.commit(); drag = null; show.draft = null; repaint = true; });
 
     function toss(d) {
       animateNew = true;
       append({ kind: 'balloon', x: d.x0, y: d.y0, ...throwOf(d), size: next.size, visc: next.visc, skin: next.skin, colour: next.colour,
         g: view.gravity, seed: Math.random() * 2 ** 31 | 0 });
+    }
+    // Strokes made shortly after each other, such as a signature, become one layer.
+    const brushOf = () => ({ kind: 'brush', colour: next.colour, size: next.bsize, visc: next.bvisc, g: view.gravity, seed: 7 }), TOGETHER = 3; // seconds
+    let written = { id: null, at: 0 };
+    function write(d) {
+      show.draft = null; const b = brushOf(), o = H.now.items.at(-1);
+      if (o && o.id === written.id && d.at - written.at < TOGETHER && !o.hidden && ['colour', 'size', 'visc'].every(k => o[k] === b[k]))
+        H.set(change(o.id, { strokes: [...o.strokes, d.pts.map(q => [q[0] - o.x, q[1] - o.y])] }));
+      else append({ ...b, x: 0, y: 0, strokes: [d.pts], seed: Math.random() * 2 ** 31 | 0 });
+      written = { id: H.now.items.at(-1).id, at: seconds() };
     }
     const shapeFor = kind => kind === 'stencil' ? next.shape : kind === 'cut' ? next.cut : null;
     function place(m) { append(m); play('stick', show.panOf(m)); if (!calm) entering = [{ kind: 'drop', m: H.now.items.at(-1), at: seconds(), dur: .18, height: .05 }]; }
@@ -248,20 +276,19 @@
       show.snip(m, on, entering, seconds()); append(m);
     }
     function draft(d) { // the tape, stencil or cut being drawn
-      const l = Math.hypot(d.x - d.x0, d.y - d.y0);
-      if (d.kind === 'tape') return l < .02 ? null : { kind: 'tape', x1: d.x0, y1: d.y0, x2: d.x, y2: d.y, w: next.tapew };
-      if (d.kind === 'cut' && next.cut === 'strip') return l < .02 ? null : { kind: 'cut', shape: 'strip', x1: d.x0, y1: d.y0, x2: d.x, y2: d.y, w: next.cutw };
+      if (Math.hypot(d.px, d.py) * S < 4) return null; // a click or a shaking hand, in screen pixels at any zoom
+      if (d.kind === 'tape') return { kind: 'tape', x1: d.x0, y1: d.y0, x2: d.x, y2: d.y, w: next.tapew };
+      if (d.kind === 'cut' && next.cut === 'strip') return { kind: 'cut', shape: 'strip', x1: d.x0, y1: d.y0, x2: d.x, y2: d.y, w: next.cutw };
       const shape = shapeFor(d.kind), base = d.kind === 'cut' ? { kind: 'cut', shape } : { kind: 'stencil', shape, inside: next.inside };
-      if (shape !== 'outline') { // from one corner of the shape's box to the opposite one; a click places a ready size
+      if (shape !== 'outline') { // from one corner of the shape's box to the opposite one
         let w = Math.abs(d.x - d.x0), h = Math.abs(d.y - d.y0);
-        if (l < .02) return { ...base, x: d.x0, y: d.y0, r: .2, sx: 1, sy: 1, rot: 0 };
         if (d.even) w = h = Math.max(w, h);
-        w = Math.max(w, .01); h = Math.max(h, .01); const r = Math.max(w, h) / 2;
-        return { ...base, x: d.x0 + (d.x < d.x0 ? -w : w) / 2, y: d.y0 + (d.y < d.y0 ? -h : h) / 2, r, sx: w / 2 / r, sy: h / 2 / r, rot: 0 };
+        w = Math.max(w, .001); h = Math.max(h, .001); const r = Math.max(w, h) / 2;
+        return { ...base, x: d.x0 + (d.x < d.x0 ? -w : w) / 2, y: d.y0 + (d.y < d.y0 ? -h : h) / 2, r, sx: Math.max(.01, w / 2 / r), sy: Math.max(.01, h / 2 / r), rot: 0 };
       }
       if (d.pts.length < 8) return null;
       const xs = d.pts.map(q => q[0]), ys = d.pts.map(q => q[1]), mid = v => (Math.min(...v) + Math.max(...v)) / 2, x = mid(xs), y = mid(ys);
-      const r = Math.max(.02, ...d.pts.map(q => Math.hypot(q[0] - x, q[1] - y)));
+      const r = Math.max(.001, ...d.pts.map(q => Math.hypot(q[0] - x, q[1] - y)));
       return { ...base, x, y, r, rot: 0, pts: d.pts.map(q => [(q[0] - x) / r, (q[1] - y) / r]) };
     }
     function straighten() { levelling = { at: seconds(), go: view.reset() }; }
@@ -276,24 +303,27 @@
       if (H.now.items[i] !== t) H.set({ ...H.now, items: [...rest.slice(0, i), t, ...rest.slice(i)] });
     }
     const button = (cls, label, act, html) => { const b = document.createElement('button'); b.className = cls; b.type = 'button'; if (html) { b.innerHTML = html; b.setAttribute('aria-label', label); b.title = label; } else b.textContent = label; b.onclick = act; return b; };
-    const nameOf = o => o.kind === 'peel' ? `Peeled off ${o.of.map(id => nameOf(H.now.items.find(q => q.id === id))).join(', ')}` : o.kind === 'tape' ? `Tape ${o.n}` : o.kind === 'cut' ? `Cut ${o.n}` : o.shape === 'full' ? `Full stencil ${o.n}` : o.kind === 'stencil' ? `${o.shape[0].toUpperCase() + o.shape.slice(1)} ${o.n}` : `Balloon ${o.n}`;
+    const nameOf = o => o.kind === 'peel' ? `Peeled off ${o.of.map(id => nameOf(H.now.items.find(q => q.id === id))).join(', ')}` : o.kind === 'tape' ? `Tape ${o.n}` : o.kind === 'cut' ? `Cut ${o.n}` : o.shape === 'full' ? `Full stencil ${o.n}` : o.kind === 'stencil' ? `${o.shape[0].toUpperCase() + o.shape.slice(1)} ${o.n}` : o.kind === 'brush' ? `Brush ${o.n}` : `Balloon ${o.n}`;
     const press = (el, on) => el.setAttribute('aria-pressed', !!on);
     const slider = (id, v, text = v) => { const i = $(id); if (+i.value !== v) i.value = v; i.parentElement.querySelector('output').textContent = text; };
 
-    // A small test throw next to the sliders, always showing what the current settings do
+    const SIGN = [Array.from({ length: 60 }, (_, i) => { const u = i / 59, a = u * 21; return [-.55 + 1.05 * u + .07 * Math.sin(a), .5 - .16 * Math.cos(a) * (1 - .55 * u)]; })]; // a scribble for the preview
+    // A small test throw or scribble next to the sliders, always showing what the current settings do
     const PV = makeRenderer($('pv')), pv = PV && (PV.resize(360, 240), makePainter(PV, makeStore(PV))); let tried = '';
     function preview(t) {
       if (!pv) return;
-      const q = { x: 0, y: .42, dir: 0, slant: 0, g: [0, 1], seed: 7, power: t.power, size: t.size, visc: t.visc, skin: t.skin, colour: t.colour }, key = JSON.stringify(q) + H.now.canvas.bg;
+      const q = t.strokes ? { x: 0, y: 0, g: [0, 1], seed: 7, size: t.size, visc: t.visc, r: brushRadius(t.size) * 2, colour: t.colour, strokes: SIGN } : { x: 0, y: .42, dir: 0, slant: 0, g: [0, 1], seed: 7, power: t.power, size: t.size, visc: t.visc, skin: t.skin, colour: t.colour }, key = JSON.stringify(q) + H.now.canvas.bg;
       if (key === tried) return; tried = key;
       pv.sync([{ t: q, m: [] }], [H.now.canvas.bg]); PV.present(LIGHT, EYE, pv.surface);
     }
 
     function values() { // everything that shows the settings of the selection, or of the next throw
       const m = mask(), t = layer() || next, cutting = m ? m.kind === 'cut' : tool === 'cut', shape = m ? m.shape : cutting ? next.cut : next.shape;
-      for (const k of KEYS) slider(k, Math.round(t[k] * 100));
+      const signing = layer() ? !!layer().strokes : tool === 'brush', b = layer()?.strokes ? { size: t.size, visc: t.visc } : { size: next.bsize, visc: next.bvisc };
+      if (!t.strokes) for (const k of KEYS) slider(k, Math.round(t[k] * 100));
+      for (const [id, k] of Object.entries(BRUSH)) slider(id, Math.round(b[k] * 100));
       $('colours').querySelectorAll('button').forEach(b => press(b, b.dataset.c === t.colour)); $('slots').querySelectorAll('.slot').forEach(b => press(b, b.dataset.c === t.colour)); $('custom').value = t.colour;
-      preview(t);
+      preview(signing ? { ...b, colour: t.colour, strokes: SIGN } : t);
       slider('tapew', Math.round((m?.kind === 'tape' ? m.w : next.tapew) * 100));
       slider('cutw', Math.round((m?.shape === 'strip' ? m.w : next.cutw) * 100));
       if (m && 'r' in m) { slider('sr', Math.round(m.r * 100)); const a = Math.round(Math.atan2(Math.sin(m.rot), Math.cos(m.rot)) * 180 / Math.PI); slider('srot', a, a + '°'); }
@@ -303,14 +333,14 @@
     }
     function ui() {
       const s = H.now; if (sel && !chosen()) sel = null;
-      const t = layer(), m = mask(), kind = t ? 'throw' : m ? m.kind : tool, cutting = kind === 'cut', pane = cutting ? 'stencil' : kind, shape = m ? m.shape : cutting ? next.cut : next.shape; // cuts share the stencil panel
+      const t = layer(), m = mask(), signing = t ? !!t.strokes : !m && tool === 'brush', kind = t || signing ? 'throw' : m ? m.kind : tool, cutting = kind === 'cut', pane = cutting ? 'stencil' : kind, shape = m ? m.shape : cutting ? next.cut : next.shape; // cuts share the stencil panel, the brush shares the one for throws
       if (document.activeElement !== $('name')) $('name').value = s.name;
-      $('undo').disabled = !H.canUndo; $('redo').disabled = !H.canRedo; $('replay').disabled = !s.items.some(q => q.kind === 'balloon' && !q.hidden);
+      $('undo').disabled = !H.canUndo; $('redo').disabled = !H.canRedo; $('replay').disabled = !s.items.some(q => q.colour && !q.hidden);
       $('replay').textContent = show.replay ? 'Stop' : 'Replay';
       $('format').value = s.canvas.format; $('custombox').hidden = s.canvas.format !== 'custom'; $('cw').value = s.canvas.w ?? ''; $('ch').value = s.canvas.h ?? ''; $('bg').value = s.canvas.bg;
       for (const k of ['throw', 'tape', 'stencil']) $('p-' + k).hidden = pane !== k;
       document.querySelectorAll('#tools button').forEach(b => press(b, !sel && b.dataset.tool === tool));
-      $('again').hidden = !t; $('stencilsliders').hidden = !(m && 'r' in m) || shape === 'full'; $('cutslider').hidden = !(cutting && shape === 'strip'); $('sides').hidden = cutting || shape === 'full'; $('full').hidden = cutting || !!m; $('stenciltip').hidden = !!m && shape !== 'full';
+      $('again').hidden = !t || signing; $('s-throw').hidden = signing; $('s-brush').hidden = !signing; $('brushtip').hidden = !!t; $('stencilsliders').hidden = !(m && 'r' in m) || shape === 'full'; $('cutslider').hidden = !(cutting && shape === 'strip'); $('sides').hidden = cutting || shape === 'full'; $('full').hidden = cutting || !!m; $('stenciltip').hidden = !!m && shape !== 'full';
       const how = shape === 'strip' ? 'Drag across' : shape === 'outline' ? 'Draw a closed outline on' : 'Drag from one corner to the opposite one on';
       $('stenciltip').textContent = shape === 'full' ? 'This stencil covers the whole canvas. Use Cut to make holes in it.' : cutting ? `${how} tape or a stencil to cut a hole. Paint thrown later gets through it.`
         : shape === 'outline' ? 'Draw a closed outline on the canvas.' : 'Drag from one corner to the opposite one. Hold Shift to make it as wide as it is high.';
@@ -323,7 +353,7 @@
       $('layers').replaceChildren(...s.items.toReversed().map(q => { // newest on top
         const li = document.createElement('li'), name = nameOf(q), isPeel = q.kind === 'peel', dot = document.createElement('i'), n = document.createElement('span');
         const p = button('pick', '', () => { if (!isPeel) select(sel === q.id ? null : q.id); }); n.textContent = name; p.title = name;
-        dot.className = q.kind === 'balloon' ? 'blob' : `chip ${q.kind}`; dot.style.background = q.colour || MATERIAL[q.kind] || 'none'; p.append(dot, n); if (!isPeel) press(p, sel === q.id); p.style.background = 'none'; p.style.color = 'inherit';
+        dot.className = q.kind === 'balloon' ? 'blob' : q.kind === 'brush' ? 'chip brush blob' : `chip ${q.kind}`; dot.style.background = q.colour || MATERIAL[q.kind] || 'none'; p.append(dot, n); if (!isPeel) press(p, sel === q.id); p.style.background = 'none'; p.style.color = 'inherit';
         li.dataset.id = q.id; li.draggable = true; li.className = `${q.kind} ${sel === q.id ? 'sel' : ''} ${q.hidden ? 'off' : ''}`; li.append(p);
         const peeled = isMask(q) && !q.hidden && s.items.some(o => o.kind === 'peel' && o.of.includes(q.id));
         if (on.some(m => m.id === q.id)) { const b = button('peelone', 'Peel off', () => peel([q.id])); b.title = `Peel off ${name}: the canvas under it stays clean`; li.append(b); }
@@ -352,6 +382,7 @@
     // Sliders and pickers: preview while dragging, one undo step when released
     const bindRange = (id, patch) => { $(id).oninput = e => { stopReplay(); tweak(patch(+e.target.value), true); values(); }; $(id).onchange = () => H.commit(); };
     KEYS.forEach(k => bindRange(k, v => ({ [k]: v / 100 })));
+    for (const [id, k] of Object.entries(BRUSH)) bindRange(id, v => ({ [layer() ? k : id]: v / 100 }));
     bindRange('tapew', v => mask() ? { w: v / 100 } : { tapew: v / 100 });
     bindRange('cutw', v => mask() ? { w: v / 100 } : { cutw: v / 100 });
     bindRange('sr', v => ({ r: v / 100 })); bindRange('srot', v => ({ rot: v * Math.PI / 180 }));
@@ -504,7 +535,7 @@
       else if (k === 'i') { if (!$('p-throw').hidden) setPicking(!picking); }
       else if (k === ' ' && !e.target.closest('button,input[type=color]')) { e.preventDefault(); hold(true); }
       else if (k === '+' || k === '=') $('zoomin').click(); else if (k === '-') $('zoomout').click(); else if (k === '0') zoom(1);
-      else if ('1234'.includes(k)) useTool(['throw', 'tape', 'stencil', 'cut'][k - 1]);
+      else if ('12345'.includes(k)) useTool(['throw', 'tape', 'stencil', 'cut', 'brush'][k - 1]);
     });
     addEventListener('pagehide', () => { if (saveTimer) saveNow(); });
     $('gl').addEventListener('webglcontextlost', e => { e.preventDefault(); if (saveTimer) saveNow(); note('The graphics card was reset. Reloading your painting.'); setTimeout(() => location.reload(), 1200); });

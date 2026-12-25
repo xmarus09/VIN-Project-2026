@@ -37,17 +37,22 @@
 </aside>
 
 <footer>
-  <div id="tools" role="group" aria-label="Tool"><button data-tool="throw">Throw</button><button data-tool="tape">Tape</button><button data-tool="stencil">Stencil</button><button data-tool="cut">Cut</button></div>
+  <div id="tools" role="group" aria-label="Tool"><button data-tool="throw">Throw</button><button data-tool="tape">Tape</button><button data-tool="stencil">Stencil</button><button data-tool="cut">Cut</button><button data-tool="brush">Brush</button></div>
   <div id="p-throw" class="pane">
     <figure><canvas id="pv"></canvas><figcaption>Preview</figcaption></figure>
     <div>
-    <div class="sliders">
+    <div class="sliders" id="s-throw">
       <label for="power"><span>Strength <output></output></span><input type="range" id="power" min="0" max="100"><small><i>Gentle</i><i>Hard</i></small></label>
       <label for="size"><span>Balloon size <output></output></span><input type="range" id="size" min="0" max="100"><small><i>Small</i><i>Huge</i></small></label>
-      <label for="visc"><span>Paint thickness <output></output></span><input type="range" id="visc" min="0" max="100"><small><i>Runny, drips</i><i>Thick, clumps</i></small></label>
+      <label for="visc"><span>Paint thickness <output></output></span><input type="range" id="visc" min="0" max="100"><small><i>Drips</i><i>Clumps</i></small></label>
       <label for="skin"><span>Balloon skin <output></output></span><input type="range" id="skin" min="0" max="100"><small><i>Even burst</i><i>Few jets</i></small></label>
     </div>
-    <div class="line"><div id="colours" role="group" aria-label="Paint colour"></div><label id="customlabel" for="custom">Any colour <input type="color" id="custom"></label><button id="pick" aria-pressed="false" aria-label="Pick a colour from the painting" title="Pick a colour from the painting (I)"><svg viewBox="0 0 24 24"><path d="M12.500 6.500l5 5M14 8l2.800-2.800a2.100 2.100 0 0 1 3 3L17 11M14.500 9.500L6 18l-3 3 1-4 8.500-9.500"/></svg></button><div id="slots" role="group" aria-label="Your saved colours"></div></div>
+    <div class="sliders" id="s-brush" hidden>
+      <label for="bsize"><span>Brush size <output></output></span><input type="range" id="bsize" min="0" max="100"><small><i>Fine</i><i>Wide</i></small></label>
+      <label for="bvisc"><span>Paint thickness <output></output></span><input type="range" id="bvisc" min="0" max="100"><small><i>Runny, drips</i><i>Thick, raised</i></small></label>
+      <p id="brushtip">Write or draw on the canvas, for example to sign your painting.</p>
+    </div>
+    <div class="line"><div id="colours" role="group" aria-label="Paint colour"></div><label id="customlabel" for="custom">Any colour <input type="color" id="custom"></label><button id="pick" aria-pressed="false" aria-label="Pick a colour from the painting" title="Pick a colour from the painting (I)"><svg viewBox="0 0 24 24"><g transform="rotate(45 12 12)"><path fill="currentColor" d="M9.500 7V3.500a2.500 2.500 0 0 1 5 0V7z"/><path d="M7.500 8h9M9.700 8v9.500L12 21.500l2.300-4V8"/></g></svg></button><div id="slots" role="group" aria-label="Your saved colours"></div></div>
     </div>
   </div>
   <div id="p-tape" class="pane"><div class="sliders"><label for="tapew"><span>Tape width <output></output></span><input type="range" id="tapew" min="1" max="30"></label></div><p>Drag across the canvas to stick a strip. Paint does not reach the canvas under it.</p></div>
@@ -84,10 +89,11 @@
     <dt>Layers</dt><dd>Balloons, tape and stencils share one list, newest on top. Hide with the eye, drag to reorder, or delete. Alt with the up or down arrow moves a layer you have clicked.</dd>
     <dt>Tape and stencils</dt><dd>They protect the canvas from every balloon above them in the list. Paint lands on top of them instead. Draw a stencil from one corner to the opposite one. “Peel off” takes the tape and its paint away and leaves the clean canvas; balloons thrown after that are not masked. “Put back” reverses it at any time, as if you had never peeled it off, so it catches the paint of later balloons too. Sheets lie on each other in the order of the list: paint lands on the top one, and peeling one off shows what is under it. Hiding or deleting tape is different: the balloons then paint as if it had never been there.</dd>
     <dt>Cut</dt><dd>Cuts a hole through all tape and stencils that lie there, down to the canvas: a strip, a shape or your own outline. Balloons thrown later paint the canvas through the hole. Each cut is a layer of its own, so you can hide, move, change or delete it. “Full stencil” covers the whole canvas, ready to be cut.</dd>
+    <dt>Brush</dt><dd>Paints a line in the current colour, for signing your work. Runny paint spreads and drips; thick paint stays raised. Strokes made shortly after each other become one layer, so a signature is a single row in the list. Undo still takes back one stroke at a time.</dd>
     <dt>Canvas size</dt><dd>Pick a format, or choose “Custom size” and type the width and height in pixels. You can change it at any time: paint keeps its place from the centre, and paint beyond the edge comes back when the canvas gets wider again.</dd>
     <dt>Replay</dt><dd>Throws the whole painting again from an empty canvas. “Stop” or Esc jumps to the finished painting.</dd>
     <dt>Keep your work</dt><dd>Paintings are saved in this browser by themselves. “Save file” gives you a project you can open again, “Export” a finished picture or a video of the painting being made.</dd>
-    <dt>Keys</dt><dd>Ctrl+Z undo, Ctrl+Shift+Z redo, 1 to 4 choose a tool, I picks a colour, M turns sound on or off, plus and minus zoom, 0 shows the whole canvas, Delete removes the selection, Esc ends editing.</dd>
+    <dt>Keys</dt><dd>Ctrl+Z undo, Ctrl+Shift+Z redo, 1 to 5 choose a tool, I picks a colour, M turns sound on or off, plus and minus zoom, 0 shows the whole canvas, Delete removes the selection, Esc ends editing.</dd>
   </dl><div class="end"><button data-close class="main">Start painting</button></div></dialog>
 
 <script src="burst.js"></script>
