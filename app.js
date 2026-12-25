@@ -10,22 +10,21 @@
     shut: '<svg viewBox="0 0 24 24"><path d="M3 9.5c2 3 5 4.800 9 4.800s7-1.800 9-4.800M5.500 13l-1.700 2.600M12 14.500V18M18.500 13l1.700 2.600"/></svg>',
     bin: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9.500 7V4.500h5V7M6.500 7l1 13h9l1-13M10.500 11v5M13.500 11v5"/></svg>' };
   const PAD = .3;               // the overlay reaches this far beyond the canvas, for the flying balloon
-  const FLY = .26, SLOW = 1.5;  // flight time in seconds; bursts play a little slower than real time
   const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
   const stage = $('stage'), frame = $('frame'), over = $('over'), ink = over.getContext('2d');
   const R = makeRenderer($('gl'));
 
   if (!R) { frame.hidden = $('hint').hidden = true; $('fail').hidden = false; }
   else {
-    const store = makeStore(R), P = makePainter(R, store), top = makePainter(R, store, true), view = makeView(frame); // P paints the canvas, top paints tape and stencils
+    const view = makeView(frame), show = makeShow(R, $('gl'), { calm, play: (name, at, ...args) => play(name, ...args), onHit: (t, at) => jolts.push({ t, at }) }), P = show.P;
     const next = { power: .6, size: .5, visc: .35, skin: .3, colour: COLOURS.Red, tapew: .06, shape: 'circle', inside: true }; // settings for the next throw or mask
     let tool = 'throw', sel = null;       // sel = id of the selected layer or mask
-    let drag = null, active = [], replay = null, animateNew = false;
-    let hover = null, motions = [], entering = [], jolts = [];   // aim under the resting mouse; masks being placed or peeled; hits that shake the canvas
-    let dirty = true, repaint = true, S = 600, shownShape = 0, levelling = null, onNow = [];   // onNow = masks lying on the canvas in this frame
+    let drag = null, animateNew = false;
+    let hover = null, entering = [], jolts = [];   // aim under the resting mouse; tape or stencil motions that start with the next change; hits that shake the canvas
+    let dirty = true, repaint = true, S = 600, shownShape = 0, levelling = null;
 
     // ---------- state ----------
-    const H = makeHistory(blank(), final => { dirty = true; replay = null; if (final) { ui(); saveSoon(); } else values(); });
+    const H = makeHistory(blank(), final => { dirty = true; show.replay = null; if (final) { ui(); saveSoon(); } else values(); });
     const chosen = () => H.now.items.find(o => o.id === sel), layer = () => { const o = chosen(); return o?.kind === 'balloon' ? o : undefined; }, mask = () => { const o = chosen(); return o && isMask(o) ? o : undefined; };
     const change = (id, patch) => ({ ...H.now, items: H.now.items.map(o => o.id === id ? { ...o, ...patch } : o) });
     const append = o => { const n = H.now.count + 1; H.set({ ...H.now, count: n, items: [...H.now.items, { id: newId(), n, hidden: false, ...o }] }); };
@@ -38,7 +37,7 @@
     function saveNow() {
       clearTimeout(saveTimer); saveTimer = 0;
       if (!H.now.items.length) return; // nothing worth keeping yet
-      if (active.length || replay) saveSoon();                 // save again later for a finished thumbnail
+      if (show.active.length || show.replay) saveSoon();                 // save again later for a finished thumbnail
       const c = document.createElement('canvas'), k = 320 / Math.max(R.width, R.height); c.width = R.width * k; c.height = R.height * k;
       c.getContext('2d').drawImage($('gl'), 0, 0, c.width, c.height);
       if (!shelf.save(H.now, c.toDataURL('image/jpeg', .8)) && !saveNow.told) { saveNow.told = true; note('This browser is not keeping paintings. Use “Save file” to keep your work.'); }
@@ -58,57 +57,34 @@
     }
     function setFormat() { // working resolution, about three megapixels
       const A = aspectOf(H.now.canvas), h = Math.round(Math.min(1500, 2100 / Math.max(A, 1)));
-      P.reset(); top.reset(); store.forgetMasks(); R.resize(Math.round(h * A), h); shownShape = A; active = []; fit();
+      show.reset(); R.resize(Math.round(h * A), h); shownShape = A; fit();
     }
     function startReplay() {
-      const { entries: list, steps } = walk(H.now.items); if (!list.length) return;
-      select(null); active = []; motions = []; P.wipe([H.now.canvas.bg]); onNow = [];
-      replay = { steps, on: [], i: 0, at: 0, gap: clamp(26 / list.length, .1, .5) }; repaint = true; ui();
+      const story = walk(H.now.items); if (!story.entries.length) return;
+      select(null); show.start(story, H.now.canvas.bg, 0); repaint = true; ui();
     }
-    function stopReplay() { // jump to the finished painting
-      if (replay) { replay = null; dirty = true; ui(); } }
+    function stopReplay() { if (show.replay) { show.replay = null; dirty = true; ui(); } } // jump to the finished painting
 
     const seconds = () => performance.now() / 1000;
     function sync() { // bring the picture in line with the project
       if (aspectOf(H.now.canvas) !== shownShape) setFormat();
-      const list = walk(H.now.items).entries, n = P.done.length + active.length;
-      const fresh = animateNew && list.length === n + 1 && P.startsWith(list) && active.every((a, i) => a.e.t === list[P.done.length + i].t);
-      if (fresh) active.push({ e: list[n], at: seconds() });
-      else { active = []; P.sync(list, [H.now.canvas.bg], !!sel); }
+      const list = walk(H.now.items).entries, n = P.done.length + show.active.length;
+      const fresh = animateNew && list.length === n + 1 && P.startsWith(list) && show.active.every((a, i) => a.e.t === list[P.done.length + i].t);
+      if (fresh) show.active.push({ e: list[n], at: seconds() });
+      else { show.active = []; P.sync(list, [H.now.canvas.bg], !!sel); }
       frame.style.setProperty('--side', H.now.canvas.bg);
-      motions = entering; entering = [];
+      show.motions = entering; entering = [];
       animateNew = false; dirty = false; repaint = true;
     }
     function tick() {
       const now = seconds();
-      if (dirty) { replay = null; sync(); }
-      if (replay && now > replay.at) {
-        const step = replay.steps[replay.i++];
-        if (step?.e) { active.push({ e: step.e, at: now }); replay.at = now + replay.gap; }
-        else if (step) {
-          if (step.mask) { if (!calm) motions.push({ kind: step.mask.kind === 'tape' ? 'unroll' : 'drop', m: step.mask, at: now, dur: .32, height: .25, alone: true }); play('stick', panOf(step.mask.x ?? step.mask.x1)); replay.on = [...replay.on, step.mask]; }
-          else { lift(step.off, motions); replay.on = replay.on.filter(m => !step.off.includes(m)); }
-          repaint = true; replay.at = now + (calm ? 0 : Math.max(replay.gap, step.off ? .5 : .36));
-        } else if (!active.length && !motions.length) { replay = null; ui(); repaint = true; }
-      }
+      if (dirty) { show.replay = null; sync(); }
+      if (show.replay) { if (show.next(now)) ui(); repaint = true; }
       if (levelling) { const u = clamp((now - levelling.at) / .3); levelling.go(1 - (1 - u) ** 3); repaint = true; if (u === 1) { levelling = null; $('straight').hidden = true; } }
-      if (motions.some(o => now - o.at > o.dur)) { motions = motions.filter(o => now - o.at <= o.dur); repaint = true; }
-      const picture = active.length || repaint;
-      if (picture) {
-        for (const a of active) {
-          if (!a.flying) { a.flying = true; if (!calm) play('fly', a.e.t, FLY, panOf(a.e.t.x)); }
-          a.time = calm ? 99 : (now - a.at - FLY) / SLOW;
-          if (a.time > 0 && !a.hit) { a.hit = true; play('burst', a.e.t, panOf(a.e.t.x)); if (!calm) jolts.push({ t: a.e.t, at: now }); }
-        }
-        while (active.length && active[0].time > P.length(active[0].e)) P.bake(active.shift().e); // finished: join the picture
-        P.animate(active);
-        const on = replay ? replay.on : walk(H.now.items).on; onNow = on.filter(m => !motions.some(o => o.alone && o.m === m)); // `alone`: not yet part of the picture
-        if (onNow.length) { // the same bursts once more, on the tape and stencils they hit
-          top.sync(hitsOn(P.done, onNow), onNow, !!sel); top.animate(active.flatMap(a => hitsOn([a.e], onNow).map(e => ({ e, time: a.time }))));
-        }
-        R.present(view.light, view.eye, P.surface, onNow.length ? top.surface : null, onNow.length ? store.cover(onNow) : null); repaint = false;
-      }
-      if (picture || drag || motions.length || hover && now - hover.at < 2) overlay(now);
+      if (show.tidy(now)) repaint = true;
+      const picture = show.active.length || repaint;
+      if (picture) { show.paint(now, show.replay ? show.replay.on : walk(H.now.items).on, view.light, view.eye, !!sel); repaint = false; }
+      if (picture || drag || show.motions.length || hover && now - hover.at < 2) overlay(now);
       if (jolts.length) { // small, and gone in a third of a second
         jolts = jolts.filter(j => now - j.at < .35); let x = 0, y = 0;
         for (const { t, at } of jolts) { const u = now - at, a = .022 * t.power * lerp(.5, 1, t.size) * Math.exp(-9 * u) * Math.sin(30 * u); x += (.5 - t.y) * a * 2; y += t.x * a * 2; }
@@ -118,28 +94,16 @@
     }
 
     // ---------- overlay: masks, aiming, flying balloon ----------
-    // Keep a picture of some masks with the paint on them, to show while they are peeled off
-    function lift(masks, into) {
-      const h = Math.min(R.height, 1100), A = aspectOf(H.now.canvas); play('peel', .5, panOf(masks[0].x ?? masks[0].x1));
-      if (calm) return;
-      for (const m of masks) {
-        const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = Math.round(h * A); c.height = h;
-        coverMask(g, m, h, A); g.globalCompositeOperation = 'source-in'; g.drawImage($('gl'), 0, 0, c.width, c.height);
-        into.push({ kind: 'peel', m, picture: c, at: seconds(), dur: .55 });
-      }
-    }
     function overlay(now) {
       const A = aspectOf(H.now.canvas), k = over.height / (1 + PAD * 2);
       ink.setTransform(1, 0, 0, 1, 0, 0); ink.clearRect(0, 0, over.width, over.height); ink.translate(PAD * k, PAD * k);
       ink.save(); ink.beginPath(); ink.rect(0, 0, A * k, k); ink.clip();
       const m = mask(); // masks on the canvas are part of the picture; only drafts, peeled ones and outlines are drawn here
-      if (m) sticker(m, k, A, !onNow.includes(m));
+      if (m) sticker(m, k, A, !show.onNow.includes(m));
       if (drag?.draft) sticker(drag.draft, k, A, true);
       ink.restore();
-      ink.save(); ink.scale(k, k);
-      for (const o of motions) { const u = clamp((now - o.at) / o.dur); if (o.kind === 'peel') Effects.peel(ink, o.m, o.picture, u, A); else { ink.save(); ink.beginPath(); ink.rect(0, 0, A, 1); ink.clip(); o.kind === 'unroll' ? Effects.unroll(ink, o.m, u, A) : Effects.drop(ink, o.m, u, A, o.height); ink.restore(); } }
-      for (const a of active) Effects.splash(ink, a.e.t, store.burst(a.e.t).b, a.time, view.eye, A);
-      if (hover && !drag && !sel && !replay && tool === 'throw' && !active.some(a => a.time < .8)) { // what a click here would do
+      ink.save(); ink.scale(k, k); show.effects(ink, now, view.eye, facing());
+      if (hover && !drag && !sel && !show.replay && tool === 'throw' && !show.active.some(a => a.time < .8)) { // what a click here would do
         ink.globalAlpha = .6 * (1 - clamp((now - hover.at - 1.3) / .4)); if (ink.globalAlpha > .01) Effects.target(ink, { ...next, ...facing() }, hover.x + A / 2, hover.y, 0, A);
       }
       ink.restore();
@@ -147,7 +111,6 @@
       if (t) { // ring around the balloon being edited
         ink.lineWidth = k * .004; ink.setLineDash([k * .012, k * .01]); ink.strokeStyle = '#fff'; ring(t, k, A, 0); ink.strokeStyle = '#1d1a17'; ring(t, k, A, k * .011); ink.setLineDash([]); ink.lineDashOffset = 0;
       }
-      for (const a of active) if (a.time <= 0) balloon(a.e.t, clamp((now - a.at) / FLY), k, A);
       if (drag?.kind === 'throw') aim(k, A);
     }
     function ring(t, k, A, shift) { ink.lineDashOffset = shift; ink.beginPath(); ink.arc((t.x + A / 2) * k, t.y * k, k * lerp(.05, .11, t.size), 0, 7); ink.stroke(); }
@@ -156,18 +119,6 @@
       maskPath(ink, m, k, A); ink.lineWidth = m.id === sel ? k * .006 : k * .002; ink.strokeStyle = m.id === sel ? '#1d1a17' : '#0004'; ink.stroke();
     }
     const facing = () => view.impact([0, 0, -1]); // how a balloon flying straight into the screen meets the canvas
-    function balloon(t, u, k, A) { // coming in along its flight path, with its shadow closing in
-      const v = 1 - u, r = radiusOf(t.size) * k * lerp(3.4, 1, u), e = view.eye, up = Math.sqrt(1 - Math.min(t.slant, .96) ** 2) * v * .5;
-      // point on the path above the canvas, moved along the line of sight onto the canvas plane
-      const x = (t.x + A / 2 - Math.cos(t.dir) * t.slant * v * .5 - e[0] / e[2] * up) * k, y = (t.y - Math.sin(t.dir) * t.slant * v * .5 + e[1] / e[2] * up) * k;
-      ink.fillStyle = `rgba(30,24,18,${.1 + .22 * u})`; ink.beginPath(); ink.arc(x + v * k * .1, y + v * k * .14, r * .9, 0, 7); ink.fill();
-      const vx = -Math.cos(t.dir) * t.slant, vy = -Math.sin(t.dir) * t.slant; // the knot trails behind
-      ball(x, y, r, t.colour, Math.atan2(vy, vx || 1e-6) + Math.sin(u * 14) * .25, .12 + .3 * t.slant * t.power);
-    }
-    function ball(x, y, r, colour, angle, pull) { // drawn longer on a turned canvas, so that it looks round on screen
-      const f = facing(); ink.save(); ink.translate(x, y); ink.rotate(f.dir); ink.scale(1 / Math.sqrt(1 - f.slant ** 2), 1); ink.rotate(-f.dir);
-      Effects.balloon(ink, r, colour, angle, pull); ink.restore();
-    }
     // THE THROW. Everything about how a pull becomes a flight is here. The pull is read in the
     // plane of the screen, so turning the canvas never turns the throw. The balloon flies into
     // the screen and leans opposite to the pull: the longer the pull, the flatter it comes in.
@@ -188,16 +139,14 @@
         for (const side of [-1, 1]) for (const [col, lw] of [['#fff', w + .005], ['#8a3b22', w]]) { ink.strokeStyle = col; ink.lineWidth = lw; ink.beginPath(); ink.moveTo(x + nx * side * .035, y + ny * side * .035); ink.lineTo(hx + nx * side * r * .85, hy + ny * side * r * .85); ink.stroke(); }
         ink.strokeStyle = '#fff'; ink.lineWidth = .004; ink.setLineDash([.002, .016]); ink.lineCap = 'round'; ink.lineDashOffset = now * .12; ink.beginPath(); ink.moveTo(hx, hy); ink.lineTo(x, y); ink.stroke(); ink.setLineDash([]); ink.lineDashOffset = 0;
       }
+      Effects.ball(ink, hx, hy, r, next.colour, facing(), pulled ? back : -1.2, pulled ? .35 * u : 0);
+      if (pulled) Effects.angle(ink, hx + (hx < A / 2 ? -1 : 1) * (r * 1.3 + .1), hy, Math.asin(p.slant)); // beside the balloon, on the outer side
       ink.restore();
-      ball(hx * k, hy * k, r * k, next.colour, pulled ? back : -1.2, pulled ? .35 * u : 0);
-      if (!pulled) return;
-      ink.save(); ink.scale(k, k); Effects.angle(ink, hx + (hx < A / 2 ? -1 : 1) * (r * 1.3 + .1), hy, Math.asin(p.slant)); ink.restore(); // beside the balloon, on the outer side
     }
 
     // ---------- sound ----------
     // Browsers allow sound only after the first click or key press, so it is set up then.
     let sound = null, quiet = false; try { quiet = localStorage.getItem('paint-balloon:quiet') === '1'; } catch { }
-    const panOf = x => clamp(x / aspectOf(H.now.canvas) * 1.4, -.8, .8);
     function play(name, ...args) { if (sound && !quiet && sound.ctx.state === 'running') sound[name](...args); }
     function wake() { if (quiet) return; try { sound ??= makeSound(new AudioContext()); sound.on = true; if (sound.ctx.state === 'suspended') sound.ctx.resume(); } catch { } } // no sound device: go on in silence
     function mute(v) { quiet = v; try { localStorage.setItem('paint-balloon:quiet', v ? '1' : '0'); } catch { } if (v) { if (sound) sound.on = false; } else wake(); $('sound').textContent = v ? 'Sound: off' : 'Sound: on'; }
@@ -253,7 +202,7 @@
       const d = drag; drag = null; hover = null; repaint = true;
       if (d.kind === 'move') H.commit();
       else if (d.kind === 'throw') toss(d);
-      else if (d.kind !== 'turn') { const m = draft(d); if (m) { append(m); play('stick', panOf(m.x ?? m.x1)); if (!calm) entering = [{ kind: 'drop', m: H.now.items.at(-1), at: seconds(), dur: .18, height: .05 }]; } }
+      else if (d.kind !== 'turn') { const m = draft(d); if (m) { append(m); play('stick', show.panOf(m)); if (!calm) entering = [{ kind: 'drop', m: H.now.items.at(-1), at: seconds(), dur: .18, height: .05 }]; } }
     });
     stage.addEventListener('pointerleave', () => { if (hover) { hover = null; repaint = true; } });
     stage.addEventListener('pointercancel', () => { H.commit(); drag = null; repaint = true; });
@@ -278,7 +227,7 @@
     // ---------- panels ----------
     function select(id) { H.commit(); if (id) stopReplay(); sel = id; repaint = true; ui(); }
     function remove(id) { if (sel === id) sel = null; H.set({ ...H.now, items: without(H.now.items, id) }); }
-    function peel(ids) { if (ids.includes(sel)) sel = null; stopReplay(); lift(walk(H.now.items).on.filter(m => ids.includes(m.id)), entering); H.set({ ...H.now, items: [...H.now.items, { id: newId(), kind: 'peel', of: ids }] }); }
+    function peel(ids) { if (ids.includes(sel)) sel = null; stopReplay(); show.lift(walk(H.now.items).on.filter(m => ids.includes(m.id)), entering, seconds()); H.set({ ...H.now, items: [...H.now.items, { id: newId(), kind: 'peel', of: ids }] }); }
     function putBack(ids) { H.set({ ...H.now, items: ids.reduce(unpeel, H.now.items) }); }
     function moveLayer(id, to) { // `to` = place in the bottom-to-top list, counted without the moved layer
       const t = H.now.items.find(q => q.id === id), rest = H.now.items.filter(q => q.id !== id), i = clamp(to, 0, rest.length);
@@ -314,7 +263,7 @@
       const t = layer(), m = mask(), pane = t ? 'throw' : m ? m.kind : tool;
       if (document.activeElement !== $('name')) $('name').value = s.name;
       $('undo').disabled = !H.canUndo; $('redo').disabled = !H.canRedo; $('replay').disabled = !s.items.some(q => q.kind === 'balloon' && !q.hidden);
-      $('replay').textContent = replay ? 'Stop' : 'Replay';
+      $('replay').textContent = show.replay ? 'Stop' : 'Replay';
       $('format').value = s.canvas.format; $('custombox').hidden = s.canvas.format !== 'custom'; $('cw').value = s.canvas.w ?? ''; $('ch').value = s.canvas.h ?? ''; $('bg').value = s.canvas.bg;
       for (const k of ['throw', 'tape', 'stencil']) $('p-' + k).hidden = pane !== k;
       document.querySelectorAll('#tools button').forEach(b => press(b, !sel && b.dataset.tool === tool));
@@ -392,7 +341,7 @@
     $('name').onchange = e => H.set({ ...H.now, name: e.target.value.trim() || 'Untitled painting' });
     $('name').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
     $('undo').onclick = () => H.undo(); $('redo').onclick = () => { animateNew = true; H.redo(); };
-    $('replay').onclick = () => replay ? stopReplay() : startReplay();
+    $('replay').onclick = () => show.replay ? stopReplay() : startReplay();
     $('done').onclick = () => select(null); $('straight').onclick = straighten;
 
     // ---------- files ----------
@@ -401,15 +350,27 @@
     async function deliver(name, blob) { try { await giveFile(name, blob); note(`${name} is ready.`); } catch (e) { note(e?.message || 'The file was not saved.'); } }
     $('new').onclick = () => { load({ ...blank(), canvas: { ...H.now.canvas } }); note('New canvas. Your last painting is under Open.'); };
     $('save').onclick = () => deliver(fileName('.json'), new Blob([JSON.stringify(H.now)], { type: 'application/json' }));
+    let making = null; // stops the video being made
+    const exportKind = kind => {
+      const film = kind === 'video'; $('kinds').querySelectorAll('button').forEach(b => press(b, b.dataset.kind === kind));
+      $('o-picture').hidden = film; $('o-video').hidden = !film; $('doexport').disabled = film && $('replay').disabled;
+      $('t-video').textContent = $('replay').disabled ? 'Throw a balloon first; the video shows the painting being made.' : 'The painting being made, from the empty canvas to the finished picture. Making it can take longer than watching it.';
+    };
+    $('kinds').onclick = e => { const b = e.target.closest('button'); if (b && !b.disabled) exportKind(b.dataset.kind); };
     $('export').onclick = () => {
       const c = H.now.canvas, o = $('ownsize'), own = c.format === 'custom'; o.hidden = o.disabled = !own;
       if (own) { o.value = Math.max(c.w, c.h); o.textContent = `${o.value} px, your canvas size`; o.selected = true; } else if (o.selected) $('px').value = '2400';
-      $('d-export').showModal();
+      stopReplay(); exportKind($('o-video').hidden ? 'picture' : 'video'); $('d-export').showModal();
     };
+    $('d-export').addEventListener('close', () => making?.abort()); // Cancel, Esc
     $('doexport').onclick = async () => {
-      const b = $('doexport'); b.disabled = true; b.textContent = 'Drawing…'; await new Promise(r => setTimeout(r, 40));
-      try { const blob = await renderPicture(H.now, +$('px').value); $('d-export').close(); await deliver(fileName('.png'), blob); } catch (e) { note(e.message); }
-      b.disabled = false; b.textContent = 'Export';
+      const b = $('doexport'), film = !$('o-video').hidden, stop = making = new AbortController(), busy = v => { b.disabled = v; $('kinds').querySelectorAll('button').forEach(q => q.disabled = v); $('o-video').querySelectorAll('select,input').forEach(q => q.disabled = v); $('progress').hidden = !(v && film); };
+      busy(true); $('progress').value = 0; b.textContent = film ? 'Making the video…' : 'Drawing…'; await new Promise(r => setTimeout(r, 40));
+      try {
+        const blob = film ? await renderVideo(H.now, { longSide: +$('vpx').value, withSound: $('vsound').checked, signal: stop.signal, progress: v => { $('progress').value = v; } }) : await renderPicture(H.now, +$('px').value);
+        making = null; $('d-export').close(); await deliver(fileName(film ? '.mp4' : '.png'), blob);
+      } catch (e) { if (!stop.signal.aborted) { $('d-export').close(); note(e.message); } }
+      making = null; busy(false); b.textContent = 'Export';
     };
     function fillShelf() {
       const items = shelf.list();
@@ -448,7 +409,7 @@
       if (typing) return;
       const li = e.target.closest?.('#layers li');
       if (e.altKey && li && /^arrow(up|down)$/.test(k)) { e.preventDefault(); const i = H.now.items.findIndex(t => t.id === li.dataset.id); moveLayer(li.dataset.id, i + (k === 'arrowup' ? 1 : -1)); }
-      else if (k === 'escape') { if (replay) stopReplay(); else if (drag && drag.kind !== 'move') { drag = null; repaint = true; } else select(null); }
+      else if (k === 'escape') { if (show.replay) stopReplay(); else if (drag && drag.kind !== 'move') { drag = null; repaint = true; } else select(null); }
       else if ((k === 'delete' || k === 'backspace') && sel) remove(sel);
       else if (k === 'm') mute(!quiet);
       else if ('123'.includes(k)) useTool(['throw', 'tape', 'stencil'][k - 1]);
@@ -468,7 +429,7 @@
     }
     sync(); if (!kept && !calm) startReplay();
     new ResizeObserver(fit).observe(stage);
-    window.studio = { get project() { return H.now; }, get baked() { return P.done.length; }, get moving() { return motions[0]?.kind; }, get busy() { return active.length > 0 || motions.length > 0 || !!replay || dirty; } }; // read-only, for tests
+    window.studio = { get project() { return H.now; }, get baked() { return P.done.length; }, get moving() { return show.motions[0]?.kind; }, get busy() { return show.active.length > 0 || show.motions.length > 0 || !!show.replay || dirty; } }; // read-only, for tests
     requestAnimationFrame(tick);
   }
 }

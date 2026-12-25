@@ -15,6 +15,21 @@ const Effects = {
     c.restore();
   },
 
+  // A balloon on the canvas. On a turned canvas it is drawn longer, so that it looks round on screen.
+  ball(c, x, y, r, colour, face, angle, pull) {
+    c.save(); c.translate(x, y); c.rotate(face.dir); c.scale(1 / Math.sqrt(1 - face.slant ** 2), 1); c.rotate(-face.dir);
+    this.balloon(c, r, colour, angle, pull); c.restore();
+  },
+  // Coming in along its flight path, with its shadow closing in. `u` = 0 thrown, 1 landing.
+  flight(c, t, u, eye, A, face) {
+    const v = 1 - u, r = radiusOf(t.size) * lerp(3.4, 1, u), up = Math.sqrt(1 - Math.min(t.slant, .96) ** 2) * v * .5;
+    // the point on the path above the canvas, moved along the line of sight onto the canvas
+    const x = t.x + A / 2 - Math.cos(t.dir) * t.slant * v * .5 - eye[0] / eye[2] * up, y = t.y - Math.sin(t.dir) * t.slant * v * .5 + eye[1] / eye[2] * up;
+    c.fillStyle = `rgba(30,24,18,${.1 + .22 * u})`; c.beginPath(); c.arc(x + v * .1, y + v * .14, r * .9, 0, 7); c.fill();
+    const back = t.slant > .02 ? t.dir + Math.PI : -1.2; // the knot trails behind
+    this.ball(c, x, y, r, t.colour, face, back + Math.sin(u * 14) * .25, .12 + .3 * t.slant * t.power);
+  },
+
   // The first moments of a burst: torn pieces of the skin and the larger drops, still in the air.
   // They come from the same seed as the splash, so each drop flies to the place where it lands.
   parts: new WeakMap(),
