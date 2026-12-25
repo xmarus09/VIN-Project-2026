@@ -144,7 +144,7 @@ const LIGHT = [-.4243, .5657, .7071], EYE = [0, 0, 1];
 function renderPicture(project, longSide) {
   const A = aspectOf(project.canvas), w = Math.round(A >= 1 ? longSide : longSide * A), h = Math.round(w / A);
   const canvas = document.createElement('canvas'), R = makeRenderer(canvas);
-  if (!R || Math.max(w, h) > R.maxSize) { R?.destroy(); throw new Error('This computer cannot draw a picture that large.'); }
+  if (!R || Math.max(w, h) > R.maxSize) { R?.destroy(); throw plain('This computer cannot make a picture this large. Try a smaller size.'); }
   R.resize(w, h); const P = makePainter(R, makeStore(R)); P.sync(walk(project.items).entries, [project.canvas.bg]); R.present(LIGHT, EYE, P.surface); // tape and stencils are left out
-  return new Promise((ok, fail) => canvas.toBlob(b => { R.destroy(); b ? ok(b) : fail(new Error('The picture could not be saved.')); }, 'image/png'));
+  return new Promise((ok, fail) => canvas.toBlob(b => { R.destroy(); b ? ok(b) : fail(plain('The picture was not saved. Please try again.')); }, 'image/png'));
 }

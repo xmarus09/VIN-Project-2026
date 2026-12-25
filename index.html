@@ -11,7 +11,7 @@
 <body>
 <header>
   <input id="name" aria-label="Painting name" maxlength="80" spellcheck="false">
-  <div class="group"><button id="new">New</button><button id="open">Open</button><button id="save">Save file</button><button id="export">Export</button></div>
+  <div class="group"><button id="new">New</button><button id="open">Open</button><button id="save" title="Ctrl+S">Save painting</button><button id="export">Picture or video</button></div>
   <div class="group"><button id="undo" title="Ctrl+Z">Undo</button><button id="redo" title="Ctrl+Shift+Z">Redo</button><button id="replay">Replay</button></div>
   <button id="sound" title="M">Sound: on</button>
   <button id="help">Guide</button>
@@ -23,16 +23,16 @@
   <div id="zoom" role="group" aria-label="Zoom"><button id="zoomout" aria-label="Zoom out" title="−" disabled>−</button><button id="zoomed" title="Show the whole canvas (0)">100%</button><button id="zoomin" aria-label="Zoom in" title="+">+</button></div>
   <i id="loupe" hidden></i>
   <div id="dial" hidden></div>
-  <button id="straight" hidden>Straighten canvas</button>
-  <p id="hint">Press where the balloon should land, pull back to set the angle, release. Hold the right button to turn the canvas.</p>
-  <p id="fail" hidden>This app needs WebGL 2. Try a current version of Chrome, Edge or Firefox on a computer with graphics acceleration turned on.</p>
+  <button id="straight" hidden>Straighten</button>
+  <p id="hint">Press where the balloon should land, pull back and let go. Hold the right mouse button to turn the canvas.</p>
+  <p id="fail" hidden>The app cannot paint in this browser. Please open it in the newest Chrome, Edge or Firefox. If that does not help, try another computer.</p>
 </main>
 
 <aside>
-  <section id="layerbox"><h2>Layers <button id="peelall" hidden>Peel all off</button></h2><ol id="layers"></ol><p class="empty" id="nolayers">Balloons, tape and stencils appear here in the order you use them.</p></section>
+  <section id="layerbox"><h2>Layers <button id="peelall" hidden>Peel all off</button></h2><ol id="layers"></ol><p class="empty" id="nolayers">Everything you do appears here: balloons, tape, stencils, cuts and brush strokes.</p></section>
   <section id="canvasbox"><h2>Canvas</h2>
-    <label for="format">Format <select id="format"><option value="3:2">Landscape 3:2</option><option value="16:9">Wide 16:9</option><option value="1:1">Square</option><option value="2:3">Portrait 2:3</option><option value="custom">Custom size</option></select></label>
-    <div id="custombox" role="group" aria-label="Custom size in pixels" hidden><input type="number" id="cw" aria-label="Width in pixels"> × <input type="number" id="ch" aria-label="Height in pixels"> px</div>
+    <label for="format">Shape <select id="format"><option value="3:2">Landscape</option><option value="16:9">Wide</option><option value="1:1">Square</option><option value="2:3">Portrait</option><option value="custom">Your own size</option></select></label>
+    <div id="custombox" role="group" aria-label="Your own size in pixels" hidden><input type="number" id="cw" aria-label="Width in pixels"> × <input type="number" id="ch" aria-label="Height in pixels"> px</div>
     <label for="bg">Background <input type="color" id="bg"></label>
   </section>
 </aside>
@@ -50,13 +50,13 @@
     </div>
     <div class="sliders" id="s-brush" hidden>
       <label for="bsize"><span>Brush size <output></output></span><input type="range" id="bsize" min="0" max="100"><small><i>Fine</i><i>Wide</i></small></label>
-      <label for="bvisc"><span>Paint thickness <output></output></span><input type="range" id="bvisc" min="0" max="100"><small><i>Runny, drips</i><i>Thick, raised</i></small></label>
+      <label for="bvisc"><span>Paint thickness <output></output></span><input type="range" id="bvisc" min="0" max="100"><small><i>Drips</i><i>Raised</i></small></label>
       <p id="brushtip">Write or draw on the canvas, for example to sign your painting.</p>
     </div>
     <div class="line"><div id="colours" role="group" aria-label="Paint colour"></div><label id="customlabel" for="custom">Any colour <input type="color" id="custom"></label><button id="pick" aria-pressed="false" aria-label="Pick a colour from the painting" title="Pick a colour from the painting (I)"><svg viewBox="0 0 24 24"><g transform="rotate(45 12 12)"><path fill="currentColor" d="M9.500 7V3.500a2.500 2.500 0 0 1 5 0V7z"/><path d="M7.500 8h9M9.700 8v9.500L12 21.500l2.300-4V8"/></g></svg></button><div id="slots" role="group" aria-label="Your saved colours"></div></div>
     </div>
   </div>
-  <div id="p-tape" class="pane"><div class="sliders"><label for="tapew"><span>Tape width <output></output></span><input type="range" id="tapew" min="1" max="30"></label></div><p>Drag across the canvas to stick a strip. Paint does not reach the canvas under it.</p></div>
+  <div id="p-tape" class="pane"><div class="sliders"><label for="tapew"><span>Tape width <output></output></span><input type="range" id="tapew" min="1" max="30"></label></div><p>Drag across the canvas to stick a strip. The canvas under it stays clean.</p></div>
   <div id="p-stencil" class="pane">
     <div class="line"><div id="shapes" role="group" aria-label="Shape"></div><button id="full" title="Cover the whole canvas with one stencil">Full stencil</button>
       <div id="sides" role="group" aria-label="Where paint lands"><button data-inside="1">Paint inside</button><button data-inside="">Paint outside</button></div></div>
@@ -67,35 +67,34 @@
 </footer>
 <div id="note" role="status" aria-live="polite"></div>
 
-<dialog id="d-open" aria-labelledby="t-open"><h2 id="t-open">Your paintings</h2><p>Kept in this browser as you work. Save a file to move a painting to another computer.</p><div id="shelf"></div><h3>Examples</h3><p>These open as a copy that you can change and replay.</p><div id="examples"></div><div class="end"><button id="file">Open a file</button><button data-close>Close</button></div><input type="file" id="filein" accept=".json,application/json" hidden></dialog>
+<dialog id="d-open" aria-labelledby="t-open"><h2 id="t-open">Your paintings</h2><p>Your paintings are kept here by themselves. To take one to another computer, use “Save painting”.</p><div id="shelf"></div><h3>Examples</h3><p>You get your own copy, so you can change anything.</p><div id="examples"></div><div class="end"><button id="file">Open a saved painting</button><button data-close>Close</button></div><input type="file" id="filein" accept=".json,application/json" hidden></dialog>
 
-<dialog id="d-export" aria-labelledby="t-export"><h2 id="t-export">Export</h2>
-  <div id="kinds" role="group" aria-label="What to export"><button data-kind="picture">Picture (PNG)</button><button data-kind="video">Replay video (MP4)</button></div>
-  <div id="o-picture"><p>The painting is drawn again at the size you choose, so large pictures stay sharp.</p>
-  <label for="px">Longer side <select id="px"><option id="ownsize" hidden disabled></option><option value="1600">1600 px, for screens</option><option value="2400" selected>2400 px, for slides</option><option value="4800">4800 px, for printing</option></select></label></div>
+<dialog id="d-export" aria-labelledby="t-export"><h2 id="t-export">Save a picture or video</h2>
+  <div id="kinds" role="group" aria-label="What to save"><button data-kind="picture">Picture</button><button data-kind="video">Video</button></div>
+  <div id="o-picture"><p>Saves the finished painting. Large pictures stay sharp.</p>
+  <label for="px">Size <select id="px"><option id="ownsize" hidden disabled></option><option value="1600">Small, for the web</option><option value="2400" selected>Medium, for screens and slides</option><option value="4800">Large, for printing</option></select></label></div>
   <div id="o-video" hidden><p id="t-video"></p>
-  <label for="vpx">Longer side <select id="vpx"><option value="1280">1280 px, quicker</option><option value="1920" selected>1920 px, sharper</option><option value="2560">2560 px, finest detail</option></select></label>
+  <label for="vpx">Size <select id="vpx"><option value="1280">Small, quickest</option><option value="1920" selected>Medium</option><option value="2560">Large, sharpest</option></select></label>
   <label for="vsound"><input type="checkbox" id="vsound" checked> With sound</label>
   <progress id="progress" max="1" value="0" aria-label="Video progress" hidden></progress></div>
-  <div class="end"><button data-close>Cancel</button><button id="doexport" class="main">Export</button></div></dialog>
+  <div class="end"><button data-close>Cancel</button><button id="doexport" class="main">Save</button></div></dialog>
 
-<dialog id="d-help" aria-labelledby="t-help"><h2 id="t-help">Guide</h2>
+<dialog id="d-help" aria-labelledby="t-help"><h2 id="t-help" tabindex="-1" autofocus>Guide</h2>
   <dl>
-    <dt>Throw</dt><dd>Press where the balloon should land, pull back like a slingshot and release. The balloon flies away from the pull. The longer the pull, the flatter it comes in: the small drawing beside the balloon shows the angle, from 90° for straight on to 180° for flat along the canvas, where the balloon skids and leaves a long streak. The dark patch shows the puddle and the dashed line how far most drops will fly. A click throws straight into the screen. Strength is always set with its slider.</dd>
-    <dt>Balloon settings</dt><dd>The preview shows what a throw with the current settings looks like. Strength sets how far paint sprays and size how much paint there is. Runny paint makes fine drops and long drips; thick paint makes heavy clumps that stay put. A soft skin bursts evenly all round; a tough one tears in a few places and shoots jets.</dd>
-    <dt>Slider keys</dt><dd>Hold the key shown on a slider (Q, W, E or R, in order) and turn the mouse wheel to change it while you look at the canvas. Hold several keys to change several sliders together, and add Shift for small steps. This works for every tool, and for the layer you are editing. Without a key, the wheel zooms.</dd>
-    <dt>Colours</dt><dd>Take a ready colour, “Any colour”, or the dropper, which picks the colour of the paint you click. A dashed + keeps the current colour in this painting for later. Click a kept colour to use it, right-click to put the current one there instead, or clear it with its ×.</dd>
-    <dt>Turn the canvas</dt><dd>Hold the right mouse button and drag to tilt. Add Shift to spin. Double right-click to straighten. The throw keeps its direction on screen, so the same throw makes a longer, slanted splash on a tilted canvas. New balloons drip towards the lowest edge. Paint that has landed stays put.</dd>
-    <dt>Zoom</dt><dd>Turn the mouse wheel to look closer at the point under the mouse. To move around, drag with the wheel pressed, or hold Space and drag. Click the percentage to see the whole canvas again. Zoom never changes the painting.</dd>
-    <dt>Change a balloon</dt><dd>Click its layer, then move the sliders, pick a colour or drag it on the canvas. “Burst differently” keeps the settings and gives a new splash.</dd>
-    <dt>Layers</dt><dd>Balloons, tape and stencils share one list, newest on top. Hide with the eye, drag to reorder, or delete. Alt with the up or down arrow moves a layer you have clicked.</dd>
-    <dt>Tape and stencils</dt><dd>They protect the canvas from every balloon above them in the list. Paint lands on top of them instead. Draw a stencil from one corner to the opposite one. “Peel off” takes the tape and its paint away and leaves the clean canvas; balloons thrown after that are not masked. “Put back” reverses it at any time, as if you had never peeled it off, so it catches the paint of later balloons too. Sheets lie on each other in the order of the list: paint lands on the top one, and peeling one off shows what is under it. Hiding or deleting tape is different: the balloons then paint as if it had never been there.</dd>
-    <dt>Cut</dt><dd>Cuts a hole through all tape and stencils that lie there, down to the canvas: a strip, a shape or your own outline. Balloons thrown later paint the canvas through the hole. Each cut is a layer of its own, so you can hide, move, change or delete it. “Full stencil” covers the whole canvas, ready to be cut.</dd>
-    <dt>Brush</dt><dd>Paints a line in the current colour, for signing your work. Runny paint spreads and drips; thick paint stays raised. Strokes made shortly after each other become one layer, so a signature is a single row in the list. Undo still takes back one stroke at a time.</dd>
-    <dt>Canvas size</dt><dd>Pick a format, or choose “Custom size” and type the width and height in pixels. You can change it at any time: paint keeps its place from the centre, and paint beyond the edge comes back when the canvas gets wider again.</dd>
-    <dt>Replay</dt><dd>Throws the whole painting again from an empty canvas. “Stop” or Esc jumps to the finished painting.</dd>
-    <dt>Keep your work</dt><dd>Paintings are saved in this browser by themselves. “Save file” gives you a project you can open again, “Export” a finished picture or a video of the painting being made.</dd>
-    <dt>Keys</dt><dd>Ctrl+Z undo, Ctrl+Shift+Z redo, 1 to 5 choose a tool, I picks a colour, M turns sound on or off, plus and minus zoom, 0 shows the whole canvas, Delete removes the selection, Esc ends editing.</dd>
+    <dt>Throw</dt><dd>Press where the balloon should land, pull back and let go. It flies away from your hand. A longer pull makes it land flatter and spray further to one side. A click throws it straight.</dd>
+    <dt>Balloon settings</dt><dd>Strength: how far the paint sprays. Balloon size: how much paint is inside. Paint thickness: thin paint drips, thick paint stays in clumps. Balloon skin: soft bursts evenly, tough shoots a few jets.</dd>
+    <dt>Quick keys for settings</dt><dd>Hold the key shown at a setting (Q, W, E or R) and turn the mouse wheel. Hold two keys to change both. Add Shift for small steps.</dd>
+    <dt>Colours</dt><dd>Click a colour, or choose “Any colour”. The dropper takes a colour from your painting. A dashed + keeps the current colour for later. Right-click a kept colour to replace it, or remove it with its ×.</dd>
+    <dt>Turn the canvas</dt><dd>Hold the right mouse button and move. A balloon thrown at a turned canvas leaves a longer splash. Add Shift to spin the canvas. Double right-click to straighten it.</dd>
+    <dt>Zoom</dt><dd>Turn the mouse wheel. To move around, hold Space and drag. Click the percentage to see the whole canvas.</dd>
+    <dt>Layers</dt><dd>Everything you do is a row in the list, newest on top. Click a row to change it, use the eye to hide it, the bin to delete it, or drag it up or down. For a balloon, “Burst differently” gives a new splash with the same settings.</dd>
+    <dt>Tape and stencils</dt><dd>They keep the canvas under them clean. Drag to place them, throw paint over them, then click “Peel off”. “Put back” returns them. With a stencil, “Paint inside” fills the shape and “Paint outside” keeps it clean. Paint always lands on the top one.</dd>
+    <dt>Cut</dt><dd>Drag on tape or a stencil to cut a hole down to the canvas. Try it with “Full stencil”, which covers the whole canvas.</dd>
+    <dt>Brush</dt><dd>Write or draw, for example to sign your painting. Thin paint drips, thick paint stays raised.</dd>
+    <dt>Canvas</dt><dd>Choose its shape and colour at any time. With “Your own size”, type the width and height.</dd>
+    <dt>Replay</dt><dd>Shows how your painting was made. “Stop” or Esc jumps to the end.</dd>
+    <dt>Save</dt><dd>Your paintings are kept in this browser by themselves; find them under “Open”. “Save painting” makes a file that you can open again and change. “Picture or video” saves the finished painting, or a video of how it was made.</dd>
+    <dt>Keys</dt><dd>Ctrl+Z undo, Ctrl+Shift+Z redo, Ctrl+S save, 1 to 5 choose a tool, I dropper, M sound, + and − zoom, 0 whole canvas, Delete removes the chosen row, Esc stops.</dd>
   </dl><div class="end"><button data-close class="main">Start painting</button></div></dialog>
 
 <script src="burst.js"></script>

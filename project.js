@@ -3,6 +3,8 @@
 // Objects are never changed in place; every edit makes a new state, which is what makes
 // undo and redo simple: they just step through earlier states.
 'use strict';
+// An error with a text for the person using the app
+const plain = text => Object.assign(new Error(text), { plain: true });
 const FORMATS = { '3:2': 1.5, '16:9': 16 / 9, '1:1': 1, '2:3': 2 / 3 };
 // A custom size is given in pixels: its shape is the shape of the canvas, its size the size of the exported picture.
 const SIDE = [200, 5000], LONGEST = 4; // smallest and largest side; how many times longer than the other a side may be
@@ -139,7 +141,7 @@ const shelf = {
 // Hand a file to the person: through claude.ai when the app runs there, otherwise as a normal download.
 const hosted = window.claude?.use ? window.claude.use('downloads') : null;
 async function giveFile(filename, blob) {
-  if (hosted) { const d = await hosted; if (!d) throw new Error('Saving files is not available in this view.'); return d.save({ filename, data: blob }); }
+  if (hosted) { const d = await hosted; if (!d) throw plain('Files cannot be saved here. Please open the app in its own tab.'); return d.save({ filename, data: blob }); }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }

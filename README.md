@@ -1,25 +1,154 @@
 # Paint balloon studio
 
-A painting app for desktop web browsers. You throw paint balloons at a canvas; every balloon stays an editable layer.
+Throw paint balloons at a canvas. Every balloon bursts in its own way, and you can still change each one later.
 
-**Run it:** open `index.html` in a current Chrome, Edge or Firefox, or put this folder on any static web host. There is nothing to install or build. It needs WebGL 2.
+![The app with the example painting Fireworks](manual/window.jpg)
 
-| File | What it does |
+You need a computer with a mouse and the newest Chrome, Edge or Firefox.
+
+## Open the app
+
+1. On this page, click the green **Code** button, then **Download ZIP**.
+2. Unpack the downloaded file.
+3. Double-click **index.html**. The app opens in your browser.
+
+## Your first painting
+
+1. Click **New**.
+2. Pick a colour at the bottom.
+3. Press on the canvas where the balloon should land, pull back and let go.
+4. Throw a few more in other colours.
+5. Click **Picture or video**, then **Save**.
+
+Made a mistake? Click **Undo**.
+
+## Throw
+
+![Aiming a throw](manual/throw.jpg)
+
+It works like a slingshot. The balloon flies away from your hand.
+
+- **Short pull:** a round splash.
+- **Long pull:** the balloon lands flatter and sprays to one side. With the longest pull it leaves a long streak.
+- **Just a click:** a straight throw.
+
+The dark patch shows where the paint lands. The dashed line shows how far most drops fly.
+
+## Balloon settings
+
+![Each setting at its lowest and highest value](manual/settings.jpg)
+
+| Setting | What it changes |
 | --- | --- |
-| `burst.js` | Burst model: turns one throw and its random seed into about 4,000 drops, threads and drips; handwriting with the brush uses the same drops |
-| `render.js` | WebGL 2 paint: fuses drops, mixes colours, drags wet paint, lights the relief |
-| `painter.js` | Keeps the picture in step with the layers, redrawing only from the first change; paint on tape and stencils; PNG export |
-| `project.js` | Project data, undo and redo, checking of opened files, saving in the browser |
-| `examples.js` | Paintings that open from the Open window as a copy |
-| `view.js` | Turning the canvas in 3D and finding the point under the mouse |
-| `sound.js` | Sounds, made in code from noise and tones; no audio files |
-| `effects.js` | Short animations and the aim, drawn above the painting |
-| `show.js` | Plays bursts, tape and stencils over time; used by the screen and by the video |
-| `video.js` | Replay as an MP4 file, drawn frame by frame, with sound |
-| `mp4-muxer.js` | Third-party library (MIT licence) that writes the MP4 file; loaded only for videos |
-| `app.js` | Mouse, panels, replay, files and keyboard |
-| `samples/` | Sample outputs: a project file and the picture exported from it |
+| **Strength** | How far the paint sprays |
+| **Balloon size** | How much paint is inside |
+| **Paint thickness** | Thin paint drips, thick paint stays in clumps |
+| **Balloon skin** | Soft skin bursts evenly, tough skin shoots a few jets |
 
-The picture is never stored as pixels. A project is one list of balloons, brush strokes, tape, stencils, cuts and peels in the order they happened, so undo, editing, replay, saving and large exports all redraw from that list. A throw is aimed in the plane of the screen: the length of the pull sets the falling angle, and the tilt of the canvas changes how it hits (`throwOf` in `app.js`). The formulas follow drop-impact physics, but their constants are tuned by eye.
+**Quick way:** each setting shows a key (Q, W, E or R). Hold the key and turn the mouse wheel. Hold two keys to change both. Add Shift for small steps.
 
-The typeface loads from Google Fonts; without a connection the system typeface is used.
+## Colours
+
+- Click a ready colour, or choose your own with **Any colour**.
+- The **dropper** takes a colour from your painting.
+- A dashed **+** keeps the current colour with this painting. Right-click a kept colour to replace it, or click its **×** to remove it.
+
+## Turn and zoom
+
+![A turned canvas](manual/turn.jpg)
+
+- **Turn:** hold the right mouse button and move. A balloon thrown at a turned canvas leaves a longer splash, and its drips run to the lowest edge.
+- **Spin:** do the same while holding Shift.
+- **Straighten:** double-click the right button.
+- **Zoom:** turn the mouse wheel. To move around, hold Space and drag. Click the percentage to see the whole canvas.
+
+## Change anything later
+
+![Changing the second balloon](manual/layers.jpg)
+
+Everything you do is a row under **Layers**, newest on top.
+
+- **Click a row** to change its settings and colour, or drag it on the canvas to move it. Click **Done** when you are finished.
+- **Burst differently** gives a balloon a new splash with the same settings.
+- **The eye** hides a row, and **the bin** deletes it.
+- **Drag a row** up or down to change the order.
+
+## Tape and stencils
+
+![Place, paint, peel off](manual/tape-and-stencil.jpg)
+
+They keep the canvas under them clean.
+
+1. Choose **Tape** or **Stencil** and drag on the canvas. For your own shape, choose **Draw your own**.
+2. Throw paint over it.
+3. Click **Peel off** in its row.
+
+**Put back** returns it at any time. If they overlap, paint lands on the top one.
+
+A stencil works in two ways. **Paint outside** keeps the shape clean, like the star above. **Paint inside** keeps everything around the shape clean.
+
+## Cut
+
+![Cut, paint, peel off](manual/cut.jpg)
+
+**Cut** makes holes in tape and stencils.
+
+1. Choose **Stencil** and click **Full stencil** to cover the whole canvas.
+2. Choose **Cut** and drag to cut out strips, shapes or your own outline.
+3. Throw paint, then click **Peel off**.
+
+## Brush
+
+<img src="manual/brush.jpg" alt="A signature painted with the brush" width="600">
+
+Write or draw on the canvas, for example to sign your painting. Thin paint drips, thick paint stays raised.
+
+## Canvas
+
+Choose the **Shape** and **Background** at the lower right. You can change them at any time. With **Your own size** you type the width and height.
+
+## Replay
+
+**Replay** shows how your painting was made, from the empty canvas. **Stop** jumps to the end.
+
+## Save
+
+<img src="manual/save.jpg" alt="Saving a picture or video" width="500">
+
+| Button | What you get |
+| --- | --- |
+| **Picture or video** | The finished painting, or a video of how it was made |
+| **Save painting** | A file you can open again and change, also on another computer |
+| **Open** | Your earlier paintings, saved files and an example |
+
+Saved files usually go to your Downloads folder. Making a video can take a few minutes.
+
+Your paintings are also kept in the browser by themselves. If you clear the browser's data they are gone, so use **Save painting** for the ones you care about.
+
+## Keys
+
+| Key | What it does |
+| --- | --- |
+| Ctrl+Z | Undo |
+| Ctrl+Shift+Z | Redo |
+| Ctrl+S | Save painting |
+| 1, 2, 3, 4, 5 | Throw, Tape, Stencil, Cut, Brush |
+| Q, W, E, R + mouse wheel | Change a setting |
+| I | Dropper |
+| M | Sound on or off |
+| + and − | Zoom |
+| 0 | Show the whole canvas |
+| Delete | Delete the chosen row |
+| Esc | Stop what you are doing |
+
+## If something does not work
+
+- **The app does not paint:** use the newest Chrome, Edge or Firefox, or try another computer.
+- **The video cannot be made:** use the newest Chrome or Edge, or choose a smaller size.
+- **There is no sound:** click **Sound** at the top.
+
+## Example
+
+![Fireworks](samples/Fireworks.jpg)
+
+This is **Fireworks**. In the app, click **Open** and choose it under **Examples**. You get your own copy to play with.

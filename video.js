@@ -14,17 +14,17 @@ async function pickCodec(Encoder, list, settings) {
 
 // `progress(0..1)` is called now and then; `signal` can stop the work.
 async function renderVideo(project, { longSide, withSound, progress, signal }) {
-  if (!window.VideoEncoder) throw new Error('This browser cannot make videos. Try a current Chrome or Edge.');
+  if (!window.VideoEncoder) throw plain('This browser cannot make videos. Try the newest Chrome or Edge.');
   const story = walk(project.items), A = aspectOf(project.canvas), even = v => Math.round(v / 2) * 2;
   const width = even(A >= 1 ? longSide : longSide * A), height = even(A >= 1 ? longSide / A : longSide);
   // Thousands of small drops need far more data than ordinary film. The built-in software encoder
   // keeps them sharper than many graphics cards do, so it comes first.
   const quality = { width, height, framerate: FPS, bitrate: Math.min(120e6, Math.round(width * height * FPS * .5)), latencyMode: 'quality' };
   const video = await pickCodec(VideoEncoder, VIDEO_CODECS, { ...quality, hardwareAcceleration: 'prefer-software' }) ?? await pickCodec(VideoEncoder, VIDEO_CODECS, quality);
-  if (!video) throw new Error('This browser cannot make a video of this size. Try the smaller size, or a current Chrome or Edge.');
+  if (!video) throw plain('This browser cannot make a video this large. Try a smaller size, or the newest Chrome or Edge.');
 
   const glCanvas = document.createElement('canvas'), R = makeRenderer(glCanvas), page = document.createElement('canvas'), ink = page.getContext('2d', { alpha: false });
-  if (!R) throw new Error('This computer could not draw the video.');
+  if (!R) throw plain('This computer could not make the video.');
   let failed = null; const chunks = [], fail = e => { failed ??= e; };
   const encoder = new VideoEncoder({ output: (chunk, meta) => chunks.push({ kind: 'Video', chunk, meta }), error: fail });
   const check = () => { if (signal?.aborted) throw new DOMException('Stopped', 'AbortError'); if (failed) throw failed; };
@@ -73,4 +73,4 @@ async function soundtrack(sounds, seconds, chunks, fail) {
 
 // The file writer is only loaded when the first video is made
 let muxerReady = null;
-const loadMuxer = () => muxerReady ??= new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'mp4-muxer.js'; s.onload = ok; s.onerror = () => { muxerReady = null; no(new Error('Part of the app did not load. Check the connection and try again.')); }; document.head.append(s); });
+const loadMuxer = () => muxerReady ??= new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'mp4-muxer.js'; s.onload = ok; s.onerror = () => { muxerReady = null; no(plain('The video could not be made. Check your internet connection and try again.')); }; document.head.append(s); });

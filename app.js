@@ -46,7 +46,7 @@
       clearTimeout(saveTimer); saveTimer = 0;
       if (!H.now.items.length && !H.now.colours.some(Boolean)) return; // nothing worth keeping yet
       if (show.active.length || show.replay) saveSoon();                 // save again later for a finished thumbnail
-      if (!shelf.save(H.now, thumbnail()) && !saveNow.told) { saveNow.told = true; note('This browser is not keeping paintings. Use “Save file” to keep your work.'); }
+      if (!shelf.save(H.now, thumbnail()) && !saveNow.told) { saveNow.told = true; note('This browser cannot keep your paintings. Use “Save painting” so you do not lose this one.'); }
     }
     let noteTimer = 0;
     function note(text) { $('note').textContent = text; $('note').classList.add('on'); clearTimeout(noteTimer); noteTimer = setTimeout(() => $('note').classList.remove('on'), 4500); }
@@ -364,8 +364,8 @@
         dot.className = q.kind === 'balloon' ? 'blob' : q.kind === 'brush' ? 'chip brush blob' : `chip ${q.kind}`; dot.style.background = q.colour || MATERIAL[q.kind] || 'none'; p.append(dot, n); if (!isPeel) press(p, sel === q.id); p.style.background = 'none'; p.style.color = 'inherit';
         li.dataset.id = q.id; li.draggable = true; li.className = `${q.kind} ${sel === q.id ? 'sel' : ''} ${q.hidden ? 'off' : ''}`; li.append(p);
         const peeled = isMask(q) && !q.hidden && s.items.some(o => o.kind === 'peel' && o.of.includes(q.id));
-        if (on.some(m => m.id === q.id)) { const b = button('peelone', 'Peel off', () => peel([q.id])); b.title = `Peel off ${name}: the canvas under it stays clean`; li.append(b); }
-        else if (peeled || isPeel) { const b = button('peelone', 'Put back', () => putBack(isPeel ? q.of : [q.id])); b.title = `Put back ${isPeel ? q.of.map(id => nameOf(s.items.find(o => o.id === id))).join(', ') : name}, as if never peeled off`; li.append(b); }
+        if (on.some(m => m.id === q.id)) { const b = button('peelone', 'Peel off', () => peel([q.id])); b.title = `Peel off ${name} and show the clean canvas under it`; li.append(b); }
+        else if (peeled || isPeel) { const b = button('peelone', 'Put back', () => putBack(isPeel ? q.of : [q.id])); b.title = `Put back ${isPeel ? q.of.map(id => nameOf(s.items.find(o => o.id === id))).join(', ') : name}`; li.append(b); }
         if (!isPeel) li.append(button('icon', q.hidden ? `Show ${name}` : `Hide ${name}`, () => H.set(change(q.id, { hidden: !q.hidden })), q.hidden ? ICON.shut : ICON.eye));
         if (!isPeel) li.append(button('icon', `Delete ${name}`, () => remove(q.id), ICON.bin));
         return li;
@@ -472,8 +472,8 @@
         const wide = id === 'cw', c = H.now.canvas, typed = Math.round(+i.value), other = wide ? c.h : c.w;
         if (!typed) return ui();
         const [a, b] = customSize(typed, other);
-        if (a !== typed) note(`Each side can be ${SIDE[0]} to ${SIDE[1]} px.`);
-        else if (b !== other) note(`One side can be at most ${LONGEST} times the other, so the ${wide ? 'height' : 'width'} is now ${b} px.`);
+        if (a !== typed) note(`Each side can be ${SIDE[0]} to ${SIDE[1]} pixels.`);
+        else if (b !== other) note(`One side can be at most ${LONGEST} times the other, so the ${wide ? 'height' : 'width'} is now ${b} pixels.`);
         setCanvas(wide ? { w: a, h: b } : { w: b, h: a });
       };
     }
@@ -488,11 +488,12 @@
     // A painting in progress is kept under Open before another one takes its place
     const load = p => { sel = null; if (saveTimer) saveNow(); H.load(p); view.reset()(1); zoom(1); $('straight').hidden = true; };
     const fileName = ext => (H.now.name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim() || 'painting') + ext;
-    async function deliver(name, blob) { try { await giveFile(name, blob); note(`${name} is ready.`); } catch (e) { note(e?.message || 'The file was not saved.'); } }
+    const trouble = e => { console.error(e); note(e?.plain ? e.message : 'That did not work. Please try again.'); }; // technical messages go to the console only
+    async function deliver(name, blob) { try { await giveFile(name, blob); note(`Saved: ${name}`); } catch (e) { trouble(e); } }
     let warned = 0; // where the browser keeps nothing, ask for a second click before a painting is lost
     const mayLeave = () => {
       if (!H.now.items.length || shelf.save(H.now, thumbnail()) || seconds() - warned < 8) return true;
-      warned = seconds(); note('This browser is not keeping paintings, so this one would be lost. Save a file first, or click again to go on.'); return false;
+      warned = seconds(); note('This painting would be lost. Use “Save painting” first, or click again to go on without it.'); return false;
     };
     $('new').onclick = () => { if (!mayLeave()) return; load({ ...blank(), canvas: { ...H.now.canvas } }); note('New canvas. Your last painting is under Open.'); };
     $('save').onclick = () => deliver(fileName('.json'), new Blob([writeProject(H.now)], { type: 'application/json' }));
@@ -500,23 +501,23 @@
     const exportKind = kind => {
       const film = kind === 'video'; $('kinds').querySelectorAll('button').forEach(b => press(b, b.dataset.kind === kind));
       $('o-picture').hidden = film; $('o-video').hidden = !film; $('doexport').disabled = film && $('replay').disabled;
-      $('t-video').textContent = $('replay').disabled ? 'Throw a balloon first; the video shows the painting being made.' : 'The painting being made, from the empty canvas to the finished picture. Making it can take longer than watching it.';
+      $('t-video').textContent = $('replay').disabled ? 'Throw a balloon first. The video shows how the painting was made.' : 'Shows how your painting was made, from the empty canvas to the end. This can take a few minutes.';
     };
     $('kinds').onclick = e => { const b = e.target.closest('button'); if (b && !b.disabled) exportKind(b.dataset.kind); };
     $('export').onclick = () => {
       const c = H.now.canvas, o = $('ownsize'), own = c.format === 'custom'; o.hidden = o.disabled = !own;
-      if (own) { o.value = Math.max(c.w, c.h); o.textContent = `${o.value} px, your canvas size`; o.selected = true; } else if (o.selected) $('px').value = '2400';
+      if (own) { o.value = Math.max(c.w, c.h); o.textContent = `Your own size, ${o.value} pixels`; o.selected = true; } else if (o.selected) $('px').value = '2400';
       stopReplay(); exportKind($('o-video').hidden ? 'picture' : 'video'); $('d-export').showModal();
     };
     $('d-export').addEventListener('close', () => making?.abort()); // Cancel, Esc
     $('doexport').onclick = async () => {
       const b = $('doexport'), film = !$('o-video').hidden, stop = making = new AbortController(), busy = v => { b.disabled = v; $('kinds').querySelectorAll('button').forEach(q => q.disabled = v); $('o-video').querySelectorAll('select,input').forEach(q => q.disabled = v); $('progress').hidden = !(v && film); };
-      busy(true); $('progress').value = 0; b.textContent = film ? 'Making the video…' : 'Drawing…'; await new Promise(r => setTimeout(r, 40));
+      busy(true); $('progress').value = 0; b.textContent = film ? 'Making the video…' : 'Saving…'; await new Promise(r => setTimeout(r, 40));
       try {
         const blob = film ? await renderVideo(H.now, { longSide: +$('vpx').value, withSound: $('vsound').checked, signal: stop.signal, progress: v => { $('progress').value = v; } }) : await renderPicture(H.now, +$('px').value);
         making = null; $('d-export').close(); await deliver(fileName(film ? '.mp4' : '.png'), blob);
-      } catch (e) { if (!stop.signal.aborted) { $('d-export').close(); note(e.message); } }
-      making = null; busy(false); b.textContent = 'Export';
+      } catch (e) { if (!stop.signal.aborted) { $('d-export').close(); trouble(e); } }
+      making = null; busy(false); b.textContent = 'Save';
     };
     function fillShelf() {
       const items = shelf.list();
@@ -544,7 +545,7 @@
     $('filein').onchange = async e => {
       const f = e.target.files[0]; e.target.value = ''; if (!f) return;
       try { const p = readProject(JSON.parse(await f.text())); load({ ...p, id: newId() }); saveSoon(); $('d-open').close(); note(`Opened ${p.name}.`); } // a new id, so it never replaces a kept painting
-      catch { $('d-open').close(); note('That file is not a paint balloon project.'); }
+      catch { $('d-open').close(); note('This is not a painting from this app.'); }
     };
     $('help').onclick = () => $('d-help').showModal();
     document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
@@ -574,7 +575,7 @@
       else if ('12345'.includes(k)) useTool(['throw', 'tape', 'stencil', 'cut', 'brush'][k - 1]);
     });
     addEventListener('pagehide', () => { if (saveTimer) saveNow(); });
-    $('gl').addEventListener('webglcontextlost', e => { e.preventDefault(); if (saveTimer) saveNow(); note('The graphics card was reset. Reloading your painting.'); setTimeout(() => location.reload(), 1200); });
+    $('gl').addEventListener('webglcontextlost', e => { e.preventDefault(); if (saveTimer) saveNow(); note('The picture disappeared for a moment. Your painting is coming back.'); setTimeout(() => location.reload(), 1200); });
 
     // ---------- start: the last painting, or a short example on the first visit ----------
     const kept = shelf.last(), g = [0, 1];
