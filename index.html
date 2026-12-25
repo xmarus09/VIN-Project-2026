@@ -33,7 +33,7 @@
 </main>
 
 <aside>
-  <section id="layerbox"><h2>Layers <button id="peelall" hidden>Peel all off</button></h2><ol id="layers"></ol><p class="empty" id="nolayers">Everything you do appears here: balloons, tape, stencils, cuts and brush strokes.</p><button id="clear">Delete all layers</button></section>
+  <section id="layerbox"><h2>Layers <button id="peelall" hidden>Peel all off</button></h2><ol id="layers"></ol><p class="empty" id="nolayers">Everything you do appears here: balloons, tape, stencils, cuts and brush strokes.</p></section>
   <section id="canvasbox"><h2>Canvas</h2>
     <label for="format">Shape <select id="format"><option value="3:2">Landscape</option><option value="16:9">Wide</option><option value="1:1">Square</option><option value="2:3">Portrait</option><option value="custom">Your own size</option></select></label>
     <div id="custombox" role="group" aria-label="Your own size in pixels" hidden><input type="number" id="cw" aria-label="Width in pixels"> × <input type="number" id="ch" aria-label="Height in pixels"> px</div>
@@ -88,8 +88,6 @@
   <progress id="progress" max="1" value="0" aria-label="Video progress" hidden></progress></div>
   <div class="end"><button data-close>Cancel</button><button id="doexport" class="main">Save</button></div></dialog>
 
-<dialog id="d-clear" aria-labelledby="t-clear"><h2 id="t-clear">Delete all layers?</h2><p>Every balloon, tape, stencil, cut and brush stroke goes. The canvas and your saved colours stay. “Undo” brings everything back.</p><div class="end"><button data-close autofocus>Keep them</button><button id="doclear" class="main">Delete all</button></div></dialog>
-
 <dialog id="d-help" aria-labelledby="t-help"><h2 id="t-help" tabindex="-1" autofocus>Splatelier guide</h2>
   <dl class="formouse">
     <dt>Throw</dt><dd>Press where the balloon should land, pull back and let go. It flies away from your hand. A longer pull makes it land flatter and spray further to one side. A click throws it straight.</dd>
@@ -98,7 +96,7 @@
     <dt>Colours</dt><dd>Click a colour, or choose “Any colour”. The dropper takes a colour from your painting. A dashed + keeps the current colour for later. Right-click a kept colour to replace it, or remove it with its ×.</dd>
     <dt>Turn the canvas</dt><dd>Hold the right mouse button and move. A balloon thrown at a turned canvas leaves a longer splash. Add Shift to spin the canvas. Double right-click to straighten it.</dd>
     <dt>Zoom</dt><dd>Turn the mouse wheel to zoom to the spot under the mouse. To move around, press the wheel and drag, or hold Space and drag. Click the percentage or press 0 to see the whole canvas.</dd>
-    <dt>Layers</dt><dd>Everything you do is a row in the list, newest on top. Click a row to change it, use the eye to hide it, the bin to delete it, or drag it up or down. For a balloon, “Burst differently” gives a new splash with the same settings. “Delete all layers” under the list empties the canvas.</dd>
+    <dt>Layers</dt><dd>Everything you do is a row in the list, newest on top. Click a row to change it, use the eye to hide it, the bin to delete it, or drag it up or down. For a balloon, “Burst differently” gives a new splash with the same settings.</dd>
     <dt>Tape and stencils</dt><dd>They keep the canvas under them clean. Drag to place them, throw paint over them, then click “Peel off”. “Put back” returns them. With a stencil, “Paint inside” fills the shape and “Paint outside” keeps it clean. Paint always lands on the top one.</dd>
     <dt>Cut</dt><dd>Drag on tape or a stencil to cut a hole down to the canvas. Try it with “Full stencil”, which covers the whole canvas.</dd>
     <dt>Brush</dt><dd>Write or draw, for example to sign your painting. Thin paint drips, thick paint stays raised.</dd>
@@ -115,7 +113,7 @@
     <dt>Turn the canvas</dt><dd>Tap “Turn” and drag with one finger. Twist two fingers to spin it. Tap “Turn” again to go on painting. “Straighten” turns it back.</dd>
     <dt>Settings</dt><dd>Strength: how far the paint sprays. Balloon size: how much paint is inside. Paint thickness: thin paint drips, thick paint stays in clumps. Balloon skin: soft bursts evenly, tough shoots a few jets.</dd>
     <dt>Colours</dt><dd>Tap a colour, and slide the row to see more. A dashed + keeps the current colour for later. For the dropper, tap it, move your finger over the painting and lift it on the colour you want.</dd>
-    <dt>Layers</dt><dd>Everything you do is a row in the list, newest on top. Tap a row to change it, then “Done”. Use the eye to hide it and the bin to delete it. Drag it up or down by the dots. “Delete all layers” under the list empties the canvas.</dd>
+    <dt>Layers</dt><dd>Everything you do is a row in the list, newest on top. Tap a row to change it, then “Done”. Use the eye to hide it and the bin to delete it. Drag it up or down by the dots.</dd>
     <dt>Tape and stencils</dt><dd>They keep the canvas under them clean. Drag to place them, throw paint over them, then tap “Peel off” under “Layers”. “Put back” returns them.</dd>
     <dt>Cut</dt><dd>Drag on tape or a stencil to cut a hole down to the canvas. Try it with “Full stencil”, which covers the whole canvas.</dd>
     <dt>Brush</dt><dd>Write or draw with your finger, for example to sign your painting.</dd>

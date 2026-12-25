@@ -134,7 +134,6 @@ const shelf = {
     return out.sort((a, b) => b.at - a.at);
   },
   save(project, thumb) { try { localStorage.setItem(this.key + 'p:' + project.id, JSON.stringify({ at: Date.now(), thumb, project })); localStorage.setItem(this.key + 'last', project.id); return true; } catch { return false; } },
-  has(id) { try { return localStorage.getItem(this.key + 'p:' + id) !== null; } catch { return false; } },
   open(id) { return readProject(JSON.parse(localStorage.getItem(this.key + 'p:' + id)).project); },
   remove(id) { try { localStorage.removeItem(this.key + 'p:' + id); } catch { } },
   last() { try { return this.open(localStorage.getItem(this.key + 'last')); } catch { return null; } },

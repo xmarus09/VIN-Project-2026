@@ -45,7 +45,7 @@
     function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 500); }
     function saveNow() {
       clearTimeout(saveTimer); saveTimer = 0;
-      if (!H.now.items.length && !H.now.colours.some(Boolean) && !shelf.has(H.now.id)) return; // nothing worth keeping yet
+      if (!H.now.items.length && !H.now.colours.some(Boolean)) return; // nothing worth keeping yet
       if (show.active.length || show.replay) saveSoon();                 // save again later for a finished thumbnail
       if (!shelf.save(H.now, thumbnail()) && !saveNow.told) { saveNow.told = true; note('This browser cannot keep your paintings. Use “Save painting” so you do not lose this one.'); }
     }
@@ -427,7 +427,7 @@
       if (row?.moving) { fillSlots(); values(); return; } // the list is filled again when the row in the hand has settled
       const focus = document.activeElement?.closest?.('li')?.dataset.id, scrolled = $('layers').scrollTop;
       const on = walk(s.items).on;
-      $('nolayers').hidden = s.items.length > 0; $('peelall').hidden = on.length < 2; $('clear').disabled = !s.items.length;
+      $('nolayers').hidden = s.items.length > 0; $('peelall').hidden = on.length < 2;
       $('layers').replaceChildren(...s.items.toReversed().map(q => { // newest on top
         const li = document.createElement('li'), name = nameOf(q), isPeel = q.kind === 'peel', dot = document.createElement('i'), n = document.createElement('span');
         const p = button('pick', '', () => { if (!isPeel) { select(sel === q.id ? null : q.id); Phone.editing(!!sel); } }); n.textContent = name; p.title = name;
@@ -557,8 +557,6 @@
     $('sides').onclick = e => { const b = e.target.closest('button'); if (b) tweak({ inside: !!b.dataset.inside }); };
     const useTool = t => { tool = t; setTurning(false); select(null); };
     $('tools').onclick = e => { const b = e.target.closest('button'); if (b) useTool(b.dataset.tool); };
-    $('clear').onclick = () => { stopReplay(); $('d-clear').showModal(); };
-    $('doclear').onclick = () => { $('d-clear').close(); sel = null; H.set({ ...H.now, count: 0, items: [] }); note('All layers are deleted. “Undo” brings them back.'); };
     $('peelall').onclick = () => peel(walk(H.now.items).on.map(m => m.id));
     const setCanvas = patch => H.set({ ...H.now, canvas: { ...H.now.canvas, ...patch } });
     $('format').onchange = e => {

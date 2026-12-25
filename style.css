@@ -86,9 +86,6 @@ li.off .pick{opacity:.45}
 .chip.peel{height:0;box-shadow:none;border-top:2px dashed currentColor;border-radius:0}
 #layers .peel .pick{color:var(--soft)!important;font-size:14px}
 .empty{color:var(--soft);margin-top:8px}
-#clear{flex:none;align-self:start;margin-top:auto;min-height:32px;font-size:14px}
-#layers{margin-bottom:10px}
-#d-clear{width:min(440px,92vw)}
 #canvasbox{display:grid;gap:8px}
 #canvasbox label{display:flex;justify-content:space-between;align-items:center;gap:10px}
 
@@ -211,7 +208,7 @@ dialog h2:focus{outline:none}
 .phone:not([data-panel=settings]) .pane,.phone:not([data-panel=layers]) aside{display:none!important}
 .phone .pane{padding:10px 14px;max-height:44dvh;overflow:auto}
 .phone aside{border-left:0;height:42dvh}
-.phone #layerbox{min-height:0;padding:8px 14px}
+.phone #layerbox{min-height:0;padding:8px 14px 0}
 .phone #layers .pick{min-height:46px}.phone .icon{width:40px;min-height:44px}.phone #layers .peelone{min-height:36px}
 .phone .sliders{grid-template-columns:1fr 1fr;gap:6px 18px}
 .phone #p-throw{display:block;overflow:visible;position:relative}

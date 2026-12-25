@@ -72,7 +72,6 @@ Everything you do is a row under **Layers**, newest on top.
 - **Burst differently** gives a balloon a new splash with the same settings.
 - **The eye** hides a row, and **the bin** deletes it.
 - **Drag a row** up or down to change the order.
-- **Delete all layers**, under the list, empties the canvas after asking you once more. The canvas and your saved colours stay, and **Undo** brings everything back.
 
 ## Tape and stencils
 
