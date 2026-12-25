@@ -4,13 +4,11 @@ Throw paint balloons at a canvas. Every balloon bursts in its own way, and you c
 
 ![The app with the example painting Fireworks](manual/window.jpg)
 
-You need a computer with a mouse and the newest Chrome, Edge or Firefox.
+## [Open the app](https://xmarus09.github.io/VIN-Project-2026/)
 
-## Open the app
+There is nothing to install. You need a computer with a mouse and the newest Chrome, Edge or Firefox.
 
-1. On this page, click the green **Code** button, then **Download ZIP**.
-2. Unpack the downloaded file.
-3. Double-click **index.html**. The app opens in your browser.
+To use it without the website, click the green **Code** button on GitHub, then **Download ZIP**. Unpack the file and double-click **index.html**.
 
 ## Your first painting
 
