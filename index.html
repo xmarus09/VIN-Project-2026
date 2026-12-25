@@ -22,6 +22,7 @@
   <div id="banner" hidden><span></span><button id="again">Burst differently</button><button id="done">Done</button></div>
   <div id="zoom" role="group" aria-label="Zoom"><button id="zoomout" aria-label="Zoom out" title="−" disabled>−</button><button id="zoomed" title="Show the whole canvas (0)">100%</button><button id="zoomin" aria-label="Zoom in" title="+">+</button></div>
   <i id="loupe" hidden></i>
+  <div id="dial" hidden></div>
   <button id="straight" hidden>Straighten canvas</button>
   <p id="hint">Press where the balloon should land, pull back to set the angle, release. Hold the right button to turn the canvas.</p>
   <p id="fail" hidden>This app needs WebGL 2. Try a current version of Chrome, Edge or Firefox on a computer with graphics acceleration turned on.</p>
@@ -82,6 +83,7 @@
   <dl>
     <dt>Throw</dt><dd>Press where the balloon should land, pull back like a slingshot and release. The balloon flies away from the pull. The longer the pull, the flatter it comes in: the small drawing beside the balloon shows the angle, from 90° for straight on to 180° for flat along the canvas, where the balloon skids and leaves a long streak. The dark patch shows the puddle and the dashed line how far most drops will fly. A click throws straight into the screen. Strength is always set with its slider.</dd>
     <dt>Balloon settings</dt><dd>The preview shows what a throw with the current settings looks like. Strength sets how far paint sprays and size how much paint there is. Runny paint makes fine drops and long drips; thick paint makes heavy clumps that stay put. A soft skin bursts evenly all round; a tough one tears in a few places and shoots jets.</dd>
+    <dt>Slider keys</dt><dd>Hold the key shown on a slider (Q, W, E or R, in order) and turn the mouse wheel to change it while you look at the canvas. Hold several keys to change several sliders together, and add Shift for small steps. This works for every tool, and for the layer you are editing. Without a key, the wheel zooms.</dd>
     <dt>Colours</dt><dd>Take a ready colour, “Any colour”, or the dropper, which picks the colour of the paint you click. A dashed + keeps the current colour in this painting for later. Click a kept colour to use it, right-click to put the current one there instead, or clear it with its ×.</dd>
     <dt>Turn the canvas</dt><dd>Hold the right mouse button and drag to tilt. Add Shift to spin. Double right-click to straighten. The throw keeps its direction on screen, so the same throw makes a longer, slanted splash on a tilted canvas. New balloons drip towards the lowest edge. Paint that has landed stays put.</dd>
     <dt>Zoom</dt><dd>Turn the mouse wheel to look closer at the point under the mouse. To move around, drag with the wheel pressed, or hold Space and drag. Click the percentage to see the whole canvas again. Zoom never changes the painting.</dd>

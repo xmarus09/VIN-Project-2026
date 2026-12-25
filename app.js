@@ -76,23 +76,25 @@
       if (aspectOf(H.now.canvas) !== shownShape) setFormat();
       const list = walk(H.now.items).entries, n = P.done.length + show.active.length;
       const fresh = animateNew && list.length === n + 1 && P.startsWith(list) && show.active.every((a, i) => a.e.t === list[P.done.length + i].t);
-      if (fresh) show.active.push({ e: list[n], at: seconds() });
-      else { show.active = []; P.sync(list, [H.now.canvas.bg], !!sel); }
+      if (wet) { P.sync(list.slice(0, -1), [H.now.canvas.bg], true); show.wet(list.at(-1), wet.when, wet.t0, false); wet = null; } // a stroke that was just finished goes on dripping
+      else if (fresh) show.active.push({ e: list[n], at: seconds() });
+      else { show.clear(); P.sync(list, [H.now.canvas.bg], !!sel); }
       frame.style.setProperty('--side', H.now.canvas.bg);
       show.motions = entering; entering = [];
       animateNew = false; dirty = false; repaint = true;
     }
     function tick() {
       const now = seconds();
-      if (dirty) { show.replay = null; sync(); }
+      if (dirty) { show.replay = null; sync(); if (drag?.kind === 'brush') drag.fresh = true; }
       if (show.replay) { if (show.next(now)) ui(); repaint = true; }
       if (levelling) { const u = clamp((now - levelling.at) / .3); levelling.go(1 - (1 - u) ** 3); repaint = true; if (u === 1) { levelling = null; $('straight').hidden = true; } }
       if (show.tidy(now)) repaint = true;
-      if (drag?.fresh) { // the stroke so far
-        drag.fresh = false; if (show.draft) show.store.forget(show.draft.t);
-        show.draft = { t: { ...brushOf(), x: 0, y: 0, strokes: [drag.pts] }, m: walk(H.now.items).on }; repaint = true;
+      if (drag?.fresh) { // the layer with the stroke so far, over the finished layers below it
+        drag.fresh = false; const { entries, on } = walk(H.now.items), { base, joins } = drag;
+        P.sync(joins ? entries.slice(0, -1) : entries, [H.now.canvas.bg], true);
+        show.wet({ t: { ...base, strokes: [...base.strokes, drag.pts] }, m: on }, [...drag.when, drag.times], drag.t0, true); repaint = true;
       }
-      const picture = show.active.length || repaint;
+      const picture = show.active.some(a => !a.held || !(a.time > P.length(a.e))) || repaint; // a held brush whose drips have run needs no new picture
       if (picture) { show.paint(now, show.replay ? show.replay.on : walk(H.now.items).on, view.light, view.eye, !!sel); repaint = false; }
       if (picture || drag || show.motions.length || hover && now - hover.at < 2) overlay(now);
       if (jolts.length) { // small, and gone in a third of a second
@@ -196,7 +198,7 @@
         stopReplay(); $('hint').classList.add('gone');
         if (sel) drag = { kind: 'move', x, y };
         else drag = { kind: tool, x0: x, y0: y, x, y, pts: [[x, y]], sx: e.clientX, sy: e.clientY, px: 0, py: 0, at: seconds() };
-        drag.button = 0; drag.fresh = drag.kind === 'brush';
+        drag.button = 0; if (drag.kind === 'brush') dip(drag);
       } else return;
       stage.setPointerCapture(e.pointerId);
     });
@@ -218,7 +220,7 @@
         return;
       }
       if (drag.kind === 'brush') { // every position of the mouse, also those between two frames
-        for (const q of e.getCoalescedEvents?.() ?? [e]) { const p = at(q), l = drag.pts.at(-1), d = Math.hypot(p[0] - l[0], p[1] - l[1]); if (d > .0025 && drag.pts.length < 3000) { drag.pts.push(p); drag.fresh = true; play('wipe', d); } }
+        for (const q of e.getCoalescedEvents?.() ?? [e]) { const p = drag.spot(at(q)), l = drag.pts.at(-1), d = Math.hypot(p[0] - l[0], p[1] - l[1]); if (d > .0025 && drag.pts.length < 3000) { drag.pts.push(p); drag.times.push(seconds() - drag.t0); drag.fresh = true; play('wipe', d); } }
         return;
       }
       const moved = Math.hypot(x - drag.x, y - drag.y); if (drag.kind === 'tape') play('unroll', moved);
@@ -249,7 +251,7 @@
     const hold = v => { space = v; stage.classList.toggle('grab', v); };
     addEventListener('keyup', e => { if (e.key === ' ') hold(false); }); addEventListener('blur', () => hold(false));
     stage.addEventListener('pointerleave', () => { $('loupe').hidden = true; if (hover) { hover = null; repaint = true; } });
-    stage.addEventListener('pointercancel', () => { H.commit(); drag = null; show.draft = null; repaint = true; });
+    stage.addEventListener('pointercancel', () => { H.commit(); if (drag?.kind === 'brush') dirty = true; drag = null; repaint = true; });
 
     function toss(d) {
       animateNew = true;
@@ -258,13 +260,19 @@
     }
     // Strokes made shortly after each other, such as a signature, become one layer.
     const brushOf = () => ({ kind: 'brush', colour: next.colour, size: next.bsize, visc: next.bvisc, g: view.gravity, seed: 7 }), TOGETHER = 3; // seconds
-    let written = { id: null, at: 0 };
+    let written = { id: null, at: 0, t0: 0, when: [] }, wet = null; // the last brush layer; the stroke to go on dripping
+    function dip(d) { // start a stroke: a new layer, or one more stroke of the last one
+      const b = neat(brushOf()), o = H.now.items.at(-1);
+      d.joins = !!o && o.id === written.id && d.at - written.at < TOGETHER && !o.hidden && ['colour', 'size', 'visc'].every(k => o[k] === b[k]) && b.g.every((v, i) => Math.abs(v - o.g[i]) < .001);
+      d.base = d.joins ? o : { ...b, x: 0, y: 0, strokes: [], seed: Math.random() * 2 ** 31 | 0 };
+      d.t0 = d.joins ? written.t0 : d.at; d.when = d.joins ? written.when.slice(0, o.strokes.length) : [];
+      d.spot = p => [p[0] - d.base.x, p[1] - d.base.y].map(v => Math.round(v * 1e4) / 1e4); // as it will be saved
+      d.pts = [d.spot([d.x0, d.y0])]; d.times = [d.at - d.t0]; d.fresh = true;
+    }
     function write(d) {
-      show.draft = null; const b = brushOf(), o = H.now.items.at(-1);
-      if (o && o.id === written.id && d.at - written.at < TOGETHER && !o.hidden && ['colour', 'size', 'visc'].every(k => o[k] === b[k]))
-        H.set(change(o.id, { strokes: [...o.strokes, d.pts.map(q => [q[0] - o.x, q[1] - o.y])] }));
-      else append({ ...b, x: 0, y: 0, strokes: [d.pts], seed: Math.random() * 2 ** 31 | 0 });
-      written = { id: H.now.items.at(-1).id, at: seconds() };
+      const strokes = [...d.base.strokes, d.pts], when = [...d.when, d.times]; wet = { t0: d.t0, when };
+      if (d.joins) H.set(change(d.base.id, { strokes })); else append({ ...d.base, strokes });
+      written = { id: H.now.items.at(-1).id, at: seconds(), t0: d.t0, when };
     }
     const shapeFor = kind => kind === 'stencil' ? next.shape : kind === 'cut' ? next.cut : null;
     function place(m) { append(m); play('stick', show.panOf(m)); if (!calm) entering = [{ kind: 'drop', m: H.now.items.at(-1), at: seconds(), dur: .18, height: .05 }]; }
@@ -381,6 +389,33 @@
 
     // Sliders and pickers: preview while dragging, one undo step when released
     const bindRange = (id, patch) => { $(id).oninput = e => { stopReplay(); tweak(patch(+e.target.value), true); values(); }; $(id).onchange = () => H.commit(); };
+    // Slider keys: hold Q, W, E, R (first slider, second, ...) and turn the wheel. Several keys
+    // change several sliders together. They go by the place of the key on the keyboard.
+    const DIAL = ['KeyQ', 'KeyW', 'KeyE', 'KeyR'], held = new Set(), mouse = { x: 0, y: 0 }; let turned = 0;
+    document.querySelectorAll('.sliders').forEach(g => g.querySelectorAll('label').forEach((l, i) => {
+      const s = l.querySelector('span'), t = document.createElement('b'), key = document.createElement('kbd'); key.textContent = DIAL[i].slice(3); key.dataset.key = DIAL[i]; key.setAttribute('aria-hidden', 'true');
+      t.append(key, s.firstChild); s.prepend(t); l.title = `Hold ${key.textContent} and turn the mouse wheel. Add Shift for small steps`;
+    }));
+    navigator.keyboard?.getLayoutMap?.().then(m => document.querySelectorAll('.sliders kbd').forEach(k => { const c = m.get(k.dataset.key); if (c) k.textContent = c.toUpperCase(); })).catch(() => { }); // the letter printed on this keyboard
+    const dials = () => { const all = [...document.querySelectorAll('.pane .sliders input')].filter(i => i.offsetParent); return DIAL.flatMap((k, n) => held.has(k) && all[n] ? [all[n]] : []); }; // sliders on screen whose keys are held
+    function showDials() {
+      const on = dials(), d = $('dial'), b = stage.getBoundingClientRect(), inside = mouse.x > b.left && mouse.x < b.right && mouse.y > b.top && mouse.y < b.bottom;
+      document.querySelectorAll('.sliders label.held').forEach(l => l.classList.remove('held')); on.forEach(i => i.parentElement.classList.add('held'));
+      d.hidden = !on.length || !inside; if (d.hidden) return;
+      d.replaceChildren(...on.map(i => { const p = document.createElement('p'), v = document.createElement('b'), s = i.parentElement.querySelector('span'); v.textContent = s.querySelector('output').textContent; p.append(s.firstChild.lastChild.textContent.trim(), v); return p; }));
+      d.style.left = Math.min(mouse.x - b.left + 26, b.width - d.offsetWidth - 8) + 'px'; d.style.top = clamp(mouse.y - b.top - d.offsetHeight - 14, 8, b.height - d.offsetHeight - 8) + 'px';
+    }
+    const release = code => { const was = dials(); if (code ? !held.delete(code) : !held.size) return; if (!code) held.clear(); if (was.length) H.commit(); turned = 0; showDials(); }; // one undo step for each hold
+    addEventListener('keyup', e => release(e.code)); addEventListener('blur', () => release());
+    addEventListener('pointermove', e => { mouse.x = e.clientX; mouse.y = e.clientY; if (held.size) showDials(); }, true);
+    addEventListener('wheel', e => {
+      const on = dials(); if (!on.length || document.querySelector('dialog[open]')) return;
+      e.preventDefault(); e.stopPropagation(); if (drag && drag.kind !== 'throw') return;
+      turned -= (e.deltaY || e.deltaX) * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1) / 100; // about one for each notch; with Shift some browsers turn the wheel sideways
+      const n = Math.trunc(turned); if (!n) return; turned -= n;
+      for (const i of on) { const by = e.shiftKey ? 1 : i.id === 'srot' ? 5 : i.max - i.min > 50 ? 3 : 1, v = clamp(+i.value + clamp(n, -5, 5) * by, +i.min, +i.max); if (v !== +i.value) { i.value = v; i.oninput({ target: i }); } }
+      if (hover) hover.at = seconds(); repaint = true; showDials(); // the aim shows the new setting at once
+    }, { passive: false, capture: true });
     KEYS.forEach(k => bindRange(k, v => ({ [k]: v / 100 })));
     for (const [id, k] of Object.entries(BRUSH)) bindRange(id, v => ({ [layer() ? k : id]: v / 100 }));
     bindRange('tapew', v => mask() ? { w: v / 100 } : { tapew: v / 100 });
@@ -527,6 +562,7 @@
         return;
       }
       if (typing) return;
+      if (DIAL.includes(e.code) && !e.altKey) { if (!e.repeat && !held.has(e.code)) { held.add(e.code); turned = 0; if (dials().length) stopReplay(); showDials(); } return; }
       const li = e.target.closest?.('#layers li');
       if (e.altKey && li && /^arrow(up|down)$/.test(k)) { e.preventDefault(); const i = H.now.items.findIndex(t => t.id === li.dataset.id); moveLayer(li.dataset.id, i + (k === 'arrowup' ? 1 : -1)); }
       else if (k === 'escape') { if (picking) setPicking(false); else if (show.replay) stopReplay(); else if (drag && drag.kind !== 'move') { drag = null; repaint = true; } else select(null); }

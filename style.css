@@ -145,3 +145,12 @@ dt{font-weight:700}dd{margin:0}
 @media(max-width:1080px){.sliders{grid-template-columns:1fr 1fr}header button{padding:0 9px}}
 @media(max-width:640px){dl{grid-template-columns:1fr;gap:4px}dd{margin-bottom:8px}footer{flex-wrap:wrap}#tools{display:flex}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* Slider keys */
+.sliders span b{font-weight:inherit;white-space:nowrap}
+.sliders kbd{display:inline-grid;place-items:center;min-width:17px;height:17px;margin-right:6px;padding:0 3px;border:1px solid var(--line);border-radius:4px;font:inherit;font-size:11px;line-height:1;color:var(--soft)}
+.sliders .held kbd{background:var(--ink);border-color:var(--ink);color:var(--panel)}
+.sliders .held span{font-weight:600}
+#dial{position:absolute;z-index:3;padding:5px 11px;border-radius:7px;background:var(--ink);color:var(--panel);font-size:14px;pointer-events:none}
+#dial p{display:flex;justify-content:space-between;gap:14px;margin:0;color:inherit}
+#dial b{font-variant-numeric:tabular-nums}

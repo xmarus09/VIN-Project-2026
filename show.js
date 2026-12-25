@@ -13,11 +13,15 @@ function makeShow(R, glCanvas, { calm = false, play = () => { }, onHit = () => {
     active: [],   // bursts in motion: {e: entry, at: start time}
     motions: [],  // tape and stencils being placed or peeled
     onNow: [],    // masks lying on the canvas in this moment
-    draft: null,  // {t, m} of the brush stroke being painted right now
     replay: null,
 
+    clear() { for (const a of me.active) if (a.live) store.forget(a.e.t); me.active = []; },
+    // Wet brushwork: a layer that is being painted (held), or was just now and still drips.
+    // `when` = the moment of each point in seconds after `at`.
+    wet(e, when, at, held) { me.clear(); store.prime(e.t, brushwork(e.t, when)); me.active = [{ e, at, live: true, held, hit: true }]; },
+
     // Forget everything after the renderer was resized
-    reset() { P.reset(); top.reset(); store.forgetMasks(); me.active = []; },
+    reset() { P.reset(); top.reset(); store.forgetMasks(); me.clear(); },
 
     // Keep a picture of some masks with the paint on them, to show while they are peeled off
     lift(masks, into, now) {
@@ -43,7 +47,7 @@ function makeShow(R, glCanvas, { calm = false, play = () => { }, onHit = () => {
 
     // Replay: everything in the list happens again, on an empty canvas
     start({ entries, steps }, bg, at) {
-      me.active = []; me.motions = []; me.onNow = []; P.wipe([bg]);
+      me.clear(); me.motions = []; me.onNow = []; P.wipe([bg]);
       me.replay = { steps, on: [], i: 0, at, gap: clamp(26 / entries.length, .1, .5) };
     },
     next(now) { // the next step, when its time has come; true when the replay is over
@@ -67,19 +71,18 @@ function makeShow(R, glCanvas, { calm = false, play = () => { }, onHit = () => {
       for (const a of me.active) {
         if (a.e.t.strokes) { // a brush does not fly
           if (!a.hit) { a.hit = true; play('brush', now, P.length(a.e) * SLOW); }
-          a.time = calm ? 99 : (now - a.at) / SLOW + .01; continue;
+          a.time = calm ? 99 : a.live ? now - a.at + .01 : (now - a.at) / SLOW + .01; continue;
         }
         if (!a.flying) { a.flying = true; if (!calm) play('fly', now, a.e.t, FLY, panOf(a.e.t)); }
         a.time = calm ? 99 : (now - a.at - FLY) / SLOW;
         if (a.time > 0 && !a.hit) { a.hit = true; play('burst', now, a.e.t, panOf(a.e.t)); if (!calm) onHit(a.e.t, now); }
       }
-      while (me.active.length && me.active[0].time > P.length(me.active[0].e)) P.bake(me.active.shift().e); // finished: join the picture
-      const moving = me.draft ? [...me.active, { e: me.draft, time: 99 }] : me.active;
-      P.animate(moving);
+      while (me.active.length && !me.active[0].held && me.active[0].time > P.length(me.active[0].e)) { const a = me.active.shift(); if (a.live) store.forget(a.e.t); P.bake(a.e); } // finished: join the picture
+      P.animate(me.active);
       const now2 = me.onNow = on.filter(m => !me.motions.some(o => o.alone && o.m === m)); // `alone`: not yet part of the picture
       if (now2.length) { // the same bursts once more, on the tape and stencils they hit
         top.sync(sheetsOf(P.done, now2), ['#000000'], pin);
-        top.animate(moving.map(a => ({ e: landed(a.e, now2, now2.filter(m => !a.e.m.some(q => q.id === m.id))), time: a.time })).filter(a => a.e));
+        top.animate(me.active.map(a => ({ e: landed(a.e, now2, now2.filter(m => !a.e.m.some(q => q.id === m.id))), time: a.time })).filter(a => a.e));
       }
       R.present(light, eye, P.surface, now2.length ? top.surface : null, now2.length ? store.cover(now2) : null);
     },
