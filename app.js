@@ -114,34 +114,42 @@
       ink.globalAlpha = m.on === false ? .35 : .92; ink.fillStyle = m.kind === 'tape' ? '#6fa3c0' : '#d9c39a'; coverMask(ink, m, k, A); ink.globalAlpha = 1;
       maskPath(ink, m, k, A); ink.lineWidth = m.id === sel ? k * .006 : k * .002; ink.strokeStyle = m.id === sel ? '#1d1a17' : '#0004'; ink.stroke();
     }
-    function balloon(t, u, k, A) { // flying in, with its shadow closing in
-      const v = 1 - u, r = radius(t.size) * k * lerp(3.4, 1, u);
-      const x = (t.x + A / 2) * k - Math.cos(t.dir) * t.slant * v * k * .5, y = t.y * k - Math.sin(t.dir) * t.slant * v * k * .5 + v * v * k * .16;
+    const facing = () => view.impact([0, 0, -1]); // how a balloon flying straight into the screen meets the canvas
+    function balloon(t, u, k, A) { // coming in along its flight path, with its shadow closing in
+      const v = 1 - u, r = radius(t.size) * k * lerp(3.4, 1, u), e = view.eye, up = Math.sqrt(1 - Math.min(t.slant, .96) ** 2) * v * .5;
+      // point on the path above the canvas, moved along the line of sight onto the canvas plane
+      const x = (t.x + A / 2 - Math.cos(t.dir) * t.slant * v * .5 - e[0] / e[2] * up) * k, y = (t.y - Math.sin(t.dir) * t.slant * v * .5 + e[1] / e[2] * up) * k;
       ink.fillStyle = `rgba(30,24,18,${.1 + .22 * u})`; ink.beginPath(); ink.arc(x + v * k * .1, y + v * k * .14, r * .9, 0, 7); ink.fill();
-      ball(x, y, r, t.colour, t.dir + u * 2);
+      ball(x, y, r, t.colour);
     }
-    function ball(x, y, r, colour, turn) {
-      const g = ink.createRadialGradient(x - r * .35, y - r * .4, r * .05, x, y, r * 1.1);
+    function ball(x, y, r, colour) { // drawn longer on a turned canvas, so that it looks round on screen
+      const f = facing(); ink.save(); ink.translate(x, y); ink.rotate(f.dir); ink.scale(1 / Math.sqrt(1 - f.slant ** 2), 1); ink.rotate(-f.dir);
+      const g = ink.createRadialGradient(-r * .35, -r * .4, r * .05, 0, 0, r * 1.1);
       g.addColorStop(0, '#fff'); g.addColorStop(.22, colour); g.addColorStop(1, colour);
-      ink.fillStyle = g; ink.beginPath(); ink.ellipse(x, y, r * 1.12, r * .95, turn, 0, 7); ink.fill();
+      ink.fillStyle = g; ink.beginPath(); ink.arc(0, 0, r, 0, 7); ink.fill(); ink.restore();
     }
-    const pull = d => { // how far and where the balloon was pulled -> direction, slant, strength
-      const dx = d.x0 - d.x, dy = d.y0 - d.y, l = Math.hypot(dx, dy);
-      return l < .02 ? { dir: 0, slant: 0, power: next.power } : { dir: Math.atan2(dy, dx), slant: clamp((l - .02) / .45) * .95, power: clamp(.12 + l / .5) };
-    };
+    // THE THROW. Everything about how a pull becomes a flight is here. The pull is read in the
+    // plane of the screen, so turning the canvas never turns the throw. The balloon flies into
+    // the screen and leans opposite to the pull, more for a longer pull; a click flies straight in.
+    // The canvas tilt then decides the angle of impact.
+    function throwOf(d) {
+      const l = Math.hypot(d.px, d.py);
+      if (l < .02) return { power: next.power, ...facing() };
+      const lean = clamp((l - .02) / .45) * .95;
+      return { power: clamp(.12 + l / .5), ...view.impact([-d.px / l * lean, -d.py / l * lean, -Math.sqrt(1 - lean * lean)]) };
+    }
     function aim(k, A) {
-      const p = pull(drag), X = v => (v + A / 2) * k, x = X(drag.x0), y = drag.y0 * k, hx = X(drag.x), hy = drag.y * k, r = radius(next.size) * k;
-      ink.lineCap = 'round';
-      if (p.slant) {
-        const l = p.power * k * .3, w = lerp(1.2, .45, p.slant);
-        ink.globalAlpha = .3; ink.fillStyle = next.colour; ink.beginPath(); ink.moveTo(x, y); ink.arc(x, y, l + r, p.dir - w, p.dir + w); ink.fill(); ink.globalAlpha = 1;
-        for (const [c, lw] of [['#fff', .009], ['#1d1a17', .004]]) {
-          ink.strokeStyle = c; ink.lineWidth = k * lw; ink.beginPath(); ink.moveTo(hx, hy); ink.lineTo(x, y); ink.lineTo(x + Math.cos(p.dir) * l, y + Math.sin(p.dir) * l); ink.stroke();
-        }
+      const p = throwOf(drag), X = v => (v + A / 2) * k, x = X(drag.x0), y = drag.y0 * k, hx = X(drag.x), hy = drag.y * k, r = radius(next.size) * k;
+      // expected puddle: round for a head-on hit, longer the more slanted the impact
+      const c = spread({ ...next, power: p.power }).core * k, shift = c * p.slant * .6;
+      ink.lineCap = 'round'; ink.fillStyle = next.colour; ink.globalAlpha = .3; ink.beginPath(); ink.ellipse(x + Math.cos(p.dir) * shift, y + Math.sin(p.dir) * shift, c * stretch(p.slant), c, p.dir, 0, 7); ink.fill(); ink.globalAlpha = 1;
+      if (Math.hypot(drag.px, drag.py) >= .02) {
+        for (const [col, lw] of [['#fff', .009], ['#1d1a17', .004]]) { ink.strokeStyle = col; ink.lineWidth = k * lw; ink.beginPath(); ink.moveTo(hx, hy); ink.lineTo(x + (x - hx) * .7, y + (y - hy) * .7); ink.stroke(); }
         const label = `Strength ${Math.round(p.power * 100)}`; ink.font = `700 ${k * .03}px "Familjen Grotesk",sans-serif`; ink.lineWidth = k * .008; ink.lineJoin = 'round';
-        ink.strokeStyle = '#fff'; ink.strokeText(label, hx + r + k * .015, hy); ink.fillStyle = '#1d1a17'; ink.fillText(label, hx + r + k * .015, hy);
+        ink.strokeStyle = '#fff'; ink.textAlign = 'center'; const ly = hy + (y > hy ? -r - k * .018 : r + k * .04); // clear of the pull line
+        ink.strokeText(label, hx, ly); ink.fillStyle = '#1d1a17'; ink.fillText(label, hx, ly);
       }
-      ball(hx, hy, r, next.colour, p.dir);
+      ball(hx, hy, r, next.colour);
     }
 
     // ---------- mouse ----------
@@ -161,7 +169,7 @@
         if (Math.abs(x) > A / 2 || y < 0 || y > 1) return;
         stopReplay(); $('hint').classList.add('gone');
         if (sel) drag = { kind: 'move', x, y };
-        else drag = { kind: tool, x0: x, y0: y, x, y, pts: [[x, y]] };
+        else drag = { kind: tool, x0: x, y0: y, x, y, pts: [[x, y]], sx: e.clientX, sy: e.clientY, px: 0, py: 0 };
         drag.button = 0;
       } else return;
       stage.setPointerCapture(e.pointerId);
@@ -182,7 +190,7 @@
         else if (m) tweak(m.kind === 'tape' ? { x1: m.x1 + dx, y1: m.y1 + dy, x2: m.x2 + dx, y2: m.y2 + dy } : { x: m.x + dx, y: m.y + dy }, true);
         return;
       }
-      drag.x = x; drag.y = y;
+      drag.x = x; drag.y = y; drag.px = (e.clientX - drag.sx) / S; drag.py = (e.clientY - drag.sy) / S; // pull in screen space
       if (drag.kind === 'stencil' && next.shape === 'outline') { const q = drag.pts.at(-1); if (Math.hypot(x - q[0], y - q[1]) > .008 && drag.pts.length < 600) drag.pts.push([x, y]); }
       if (drag.kind !== 'throw') drag.draft = draft(drag);
     });
@@ -196,9 +204,9 @@
     stage.addEventListener('pointercancel', () => { H.commit(); drag = null; repaint = true; });
 
     function toss(d) {
-      const p = pull(d), n = H.now.count + 1;
+      const n = H.now.count + 1;
       animateNew = true;
-      H.set({ ...H.now, count: n, layers: [...H.now.layers, { id: newId(), n, hidden: false, x: d.x0, y: d.y0, ...p, size: next.size, visc: next.visc, skin: next.skin, colour: next.colour,
+      H.set({ ...H.now, count: n, layers: [...H.now.layers, { id: newId(), n, hidden: false, x: d.x0, y: d.y0, ...throwOf(d), size: next.size, visc: next.visc, skin: next.skin, colour: next.colour,
         g: view.gravity, seed: Math.random() * 2 ** 31 | 0, masks: H.now.masks.filter(m => m.on).map(m => m.id) }] });
     }
     function draft(d) { // the tape or stencil being placed

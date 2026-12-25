@@ -13,6 +13,6 @@ A painting app for desktop web browsers. You throw paint balloons at a canvas; e
 | `view.js` | Turning the canvas in 3D and finding the point under the mouse |
 | `app.js` | Mouse, panels, replay, files and keyboard |
 
-The picture is never stored as pixels. A project is a list of throws and masks, so undo, editing, replay, saving and large exports all redraw from that list. The formulas follow drop-impact physics, but their constants are tuned by eye.
+The picture is never stored as pixels. A project is a list of throws and masks, so undo, editing, replay, saving and large exports all redraw from that list. A throw is aimed in the plane of the screen; the tilt of the canvas decides the angle of impact (`throwOf` in `app.js`). The formulas follow drop-impact physics, but their constants are tuned by eye.
 
 The typeface loads from Google Fonts; without a connection the system typeface is used.

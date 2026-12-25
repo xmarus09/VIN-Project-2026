@@ -17,20 +17,31 @@ function rng(seed) {
 }
 const lerp = (a, b, t) => a + (b - a) * t, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 
+// How much longer than wide the puddle gets. A round balloon hitting a surface at an angle
+// touches an ellipse of length 1 / cos(angle); slant is the sine of that angle.
+const stretch = slant => 1 + .4 * slant + .8 * (1 / Math.sqrt(1 - Math.min(slant, .94) ** 2) - 1);
+
+// Physical numbers for a throw: how hard it splashes and how wide the sheet of paint spreads.
+function spread(t) {
+  const v = lerp(3, 18, t.power), D = lerp(.04, .13, t.size);       // m/s, m
+  const mu = .02 * Math.pow(100, t.visc), rho = 1200, sigma = .035; // Pa s, kg/m3, N/m
+  const We = rho * v * v * D / sigma, Re = rho * v * D / mu;        // inertia vs surface tension / viscosity
+  const K = Math.sqrt(We) * Math.pow(Re, .25);                      // splash parameter
+  const splash = clamp(Math.log(K / 900) / Math.log(14));           // tuned: 0 = flops, 1 = explodes
+  const core = lerp(.36, .58, t.power) * Math.pow(Re, .2) * D / 2 / CANVAS_M; // how far the sheet spreads
+  return { We, Re, K, splash, core };
+}
+
 // t = {x, y, dir, slant, power, size, visc, skin, g, seed}; slant to skin are 0..1,
 // slant 0 = straight on, 1 = grazing.
+// dir and slant say how the flight met the canvas at the tilt it had at that moment.
 function burst(t) {
   const R = rng(t.seed), gauss = () => (R() + R() + R() + R() - 2) * 1.0;
   const out = [];
   const add = (x, y, rx, ry, rot, time, k = 1) => out.push({ x, y, rx, ry, rot, time, k });
 
   // 1. Physical numbers for this throw.
-  const v = lerp(3, 18, t.power), D = lerp(.04, .13, t.size);       // m/s, m
-  const mu = .02 * Math.pow(100, t.visc), rho = 1200, sigma = .035; // Pa s, kg/m3, N/m
-  const We = rho * v * v * D / sigma, Re = rho * v * D / mu;        // inertia vs surface tension / viscosity
-  const K = Math.sqrt(We) * Math.pow(Re, .25);                      // splash parameter
-  const splash = clamp(Math.log(K / 900) / Math.log(14));           // tuned: 0 = flops, 1 = explodes
-  const core = lerp(.36, .58, t.power) * Math.pow(Re, .2) * D / 2 / CANVAS_M;            // how far the sheet spreads
+  const { We, Re, K, splash, core } = spread(t);
   const cs = Math.cos(t.dir), sn = Math.sin(t.dir), fwd = t.slant;
 
   // 2. The skin tears along a few lines; tough skin tears in fewer places and jets through them.
@@ -44,13 +55,14 @@ function burst(t) {
   const push = a => Math.pow(1 + .85 * fwd * Math.cos(a - t.dir), 1.7); // slanted throws spray forward
 
   // 3. The puddle: overlapping lobes around the impact, stretched along the throw.
-  const st = 1 + fwd * .9, ox = cs * core * fwd * .5, oy = sn * core * fwd * .5;
-  add(t.x + ox, t.y + oy, core * .6 * st, core * .6, t.dir, .02, 1.6);
+  const st = stretch(fwd), thin = Math.pow(st, -.25), ox = cs * core * fwd * .5, oy = sn * core * fwd * .5;
+  add(t.x + ox, t.y + oy, core * .6 * st, core * .6 * thin, t.dir, .02, 1.6);
   const lobes = 34;
   for (let i = 0; i < lobes; i++) {
     const a = i / lobes * 6.283 + R() * .3, e = Math.sqrt(jet(a) * push(a));
     const d = core * lerp(.4, .82, R()) * clamp(e, .55, 1.7), r = core * lerp(.1, .34, R() * R());
-    add(t.x + ox * .6 + Math.cos(a) * d, t.y + oy * .6 + Math.sin(a) * d, r * 1.25, r, a, .03 + .05 * R(), .8);
+    const along = Math.cos(a - t.dir) * d * lerp(1, st, .8), across = Math.sin(a - t.dir) * d * thin;
+    add(t.x + ox * .6 + cs * along - sn * across, t.y + oy * .6 + sn * along + cs * across, r * 1.25, r, a, .03 + .05 * R(), .8);
   }
 
   // 4. Fingers: the rim breaks into threads that thin out and pinch off into drops.

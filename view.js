@@ -30,6 +30,13 @@ function makeView(frame) {
     get gravity() { const g = toCanvas([0, 1, 0]); return [g[0], g[1]]; },
     get light() { const l = toCanvas([-.4243, -.5657, .7071]); return [l[0], -l[1], Math.max(.05, l[2])]; },
     get eye() { const e = toCanvas([0, 0, 1]); return [e[0], -e[1], e[2]]; },
+    // A flight direction fixed to the screen (x right, y down, z towards the viewer) -> how it
+    // meets the turned canvas: dir = direction along the canvas, slant = 0 head-on to 1 grazing.
+    impact(flight) {
+      const v = toCanvas(flight), along = Math.hypot(v[0], v[1]);
+      if (along < .02 && v[2] < 0) return { dir: 0, slant: 0 };
+      return { dir: Math.atan2(v[1], v[0]), slant: v[2] > -.28 ? .96 : Math.min(.96, along) }; // never quite misses the canvas
+    },
     // Mouse position (pixels from the canvas centre on screen) -> point on the canvas in canvas units.
     pick(sx, sy) {
       sx /= zoom; sy /= zoom;
