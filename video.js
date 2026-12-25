@@ -3,6 +3,7 @@
 'use strict';
 const FPS = 30;
 const VIDEO_CODECS = [['avc1.640033', 'avc'], ['avc1.4d0033', 'avc'], ['avc1.42e033', 'avc'], ['vp09.00.50.08', 'vp9']]; // H.264 first: it plays everywhere
+const PHONE_CODECS = ['33', '32', '2a', '28'].flatMap(level => ['avc1.6400', 'avc1.4d00', 'avc1.42e0'].map(p => [p + level, 'avc'])); // the video chips of phones differ in what they take
 const AUDIO_CODECS = [['mp4a.40.2', 'aac'], ['opus', 'opus']];
 const breathe = () => new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); }); // let the page react; not slowed down in a hidden tab
 
@@ -14,17 +15,19 @@ async function pickCodec(Encoder, list, settings) {
 
 // `progress(0..1)` is called now and then; `signal` can stop the work.
 async function renderVideo(project, { longSide, withSound, progress, signal }) {
-  if (!window.VideoEncoder) throw plain('This browser cannot make videos. Try the newest Chrome or Edge.');
-  const story = walk(project.items), A = aspectOf(project.canvas), even = v => Math.round(v / 2) * 2;
+  if (!window.VideoEncoder) throw plain(Phone.say('This browser cannot make videos. Try the newest Chrome or Edge.', 'This browser cannot make videos. Choose “Save painting”, open the file on a computer and make the video there.'));
+  const story = walk(project.items), A = aspectOf(project.canvas), step = Phone.touch ? 16 : 2, even = v => Math.round(v / step) * step; // chips want sides in steps of 16
   const width = even(A >= 1 ? longSide : longSide * A), height = even(A >= 1 ? longSide / A : longSide);
   // Thousands of small drops need far more data than ordinary film. The built-in software encoder
   // keeps them sharper than many graphics cards do, so it comes first.
   const quality = { width, height, framerate: FPS, bitrate: Math.min(120e6, Math.round(width * height * FPS * .5)), latencyMode: 'quality' };
-  const video = await pickCodec(VideoEncoder, VIDEO_CODECS, { ...quality, hardwareAcceleration: 'prefer-software' }) ?? await pickCodec(VideoEncoder, VIDEO_CODECS, quality);
+  // A phone would be far too slow without its chip.
+  const video = Phone.touch && await pickCodec(VideoEncoder, PHONE_CODECS, { ...quality, bitrate: Math.min(20e6, quality.bitrate) }) || await pickCodec(VideoEncoder, VIDEO_CODECS, { ...quality, hardwareAcceleration: 'prefer-software' }) || await pickCodec(VideoEncoder, VIDEO_CODECS, quality);
   if (!video) throw plain('This browser cannot make a video this large. Try a smaller size, or the newest Chrome or Edge.');
 
   const glCanvas = document.createElement('canvas'), R = makeRenderer(glCanvas), page = document.createElement('canvas'), ink = page.getContext('2d', { alpha: false });
-  if (!R) throw plain('This computer could not make the video.');
+  if (!R) throw plain(`This ${Phone.say('computer', 'device')} could not make the video.`);
+  const awake = Phone.touch && await navigator.wakeLock?.request('screen').catch(() => null); // a phone that goes to sleep would stop the video
   let failed = null; const chunks = [], fail = e => { failed ??= e; };
   const encoder = new VideoEncoder({ output: (chunk, meta) => chunks.push({ kind: 'Video', chunk, meta }), error: fail });
   const check = () => { if (signal?.aborted) throw new DOMException('Stopped', 'AbortError'); if (failed) throw failed; };
@@ -50,7 +53,7 @@ async function renderVideo(project, { longSide, withSound, progress, signal }) {
     chunks.sort((a, b) => a.chunk.timestamp - b.chunk.timestamp).forEach(c => muxer[`add${c.kind}Chunk`](c.chunk, c.meta));
     muxer.finalize(); progress?.(1);
     return new Blob([target.buffer], { type: 'video/mp4' });
-  } finally { if (encoder.state !== 'closed') encoder.close(); R.destroy(); }
+  } finally { awake?.release?.(); if (encoder.state !== 'closed') encoder.close(); R.destroy(); }
 }
 
 // All the sounds of the replay at their moments, mixed and compressed

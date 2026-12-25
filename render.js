@@ -162,7 +162,8 @@ function makeRenderer(canvas) {
 
   return {
     get width() { return W; }, get height() { return H; }, get aspect() { return aspect; },
-    maxSize: gl.getParameter(gl.MAX_TEXTURE_SIZE), surface, drop,
+    maxSize: gl.getParameter(gl.MAX_TEXTURE_SIZE), get lost() { return gl.isContextLost(); }, // out of memory
+    surface, drop,
     resize(w, h) { // surfaces lose their picture and get new textures when next used
       W = canvas.width = w; H = canvas.height = h; aspect = w / h;
       if (field) drop(field); field = target(gl.R16F, gl.RED); surfaces.forEach(s => s.free());

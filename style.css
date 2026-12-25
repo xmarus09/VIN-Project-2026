@@ -163,3 +163,89 @@ dt{font-weight:700}dd{margin:0}
 #dial p{display:flex;justify-content:space-between;gap:14px;margin:0;color:inherit}
 #dial b{font-variant-numeric:tabular-nums}
 dialog h2:focus{outline:none}
+
+/* Touch screens: parts for the mouse and the keyboard make room for parts for fingers */
+.fornarrow,.fortouch,#strip,#panels,#menu{display:none}
+#lens{position:absolute;z-index:3;width:104px;height:104px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1.5px var(--ink),0 4px 14px #0006;pointer-events:none}
+.touch .formouse,.touch kbd{display:none}
+.touch dl.fortouch{display:grid}
+.touch button.fortouch{display:inline-block}
+.touch body{overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
+.touch #loupe{width:64px;height:64px;margin:-112px 0 0 -32px}
+.touch .grip{touch-action:none;width:30px;margin-left:-8px;opacity:.6}
+.touch .unslot{pointer-events:none;width:22px;height:22px;top:-8px;right:-8px;font-size:15px}
+.touch .slot[aria-pressed=true]+.unslot{opacity:1;pointer-events:auto}
+.touch:not(.phone) #panels{display:block;position:fixed;left:12px;top:64px;z-index:2;background:var(--panel);border-radius:6px}
+
+/* Phones, held upright: canvas, the open panel, a row for the chosen tool, panels, tools */
+.phone body{height:100dvh;grid-template:auto minmax(0,1fr) repeat(4,auto)/minmax(0,1fr);grid-template-areas:"head" "stage" "sheet" "strip" "panels" "tools";padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:var(--panel)}
+.phone #stage{background:var(--wall)}
+.phone button,.phone select{min-height:44px}
+.phone .fornarrow{display:inline-block}
+.phone button[aria-expanded=true]{background:#1d1a1720;border-color:var(--ink)}
+.phone button:hover:not([aria-pressed=true],[aria-expanded=true],.main){background:none}
+.phone header{padding:4px 10px;gap:6px;flex-wrap:nowrap}
+.phone header [data-open]{margin-left:auto}
+.phone #brand{padding:0;border:0}.phone #brand span{display:none}
+.phone footer{display:contents}
+.phone #tools{grid-area:tools;display:grid;grid-template-columns:repeat(5,1fr);gap:2px;padding:2px 6px 6px}
+.phone #tools button{min-height:44px;padding:0;text-align:center}
+.phone #panels{grid-area:panels;display:flex;gap:6px;padding:4px 10px;border-bottom:1px solid var(--line)}
+.phone #panels button{flex:1;padding:0;min-height:40px}
+.phone #strip{grid-area:strip;display:block;padding:5px 0 3px;border-top:1px solid var(--line)}
+.phone #strip>*{display:none;height:46px}
+.phone[data-pane=throw] #strip .line,.phone[data-pane=stencil] #strip #shapes{display:flex;flex-wrap:nowrap;align-items:center;gap:6px;overflow:auto hidden;padding:0 24px 0 10px;scrollbar-width:none;-webkit-mask:linear-gradient(90deg,#000 calc(100% - 28px),#0000);mask:linear-gradient(90deg,#000 calc(100% - 28px),#0000)}
+.phone #strip ::-webkit-scrollbar{display:none}
+.phone[data-pane=tape] #strip .sliders{display:block;padding:0 14px}
+.phone #strip .line>*{flex:none}
+.phone #colours{flex-wrap:nowrap}
+.phone #colours button{width:40px;height:44px;min-height:44px}
+.phone #slots{order:1;margin:0 4px}.phone #slots .slot{width:36px;height:36px;min-height:36px}
+.phone #pick{order:2;width:44px;margin:0}.phone #customlabel{order:3}
+.phone .unslot{min-height:22px}
+.phone #shapes button{flex:none;width:46px}.phone #shapes button:last-child{width:auto}
+.phone .pane,.phone aside,.phone #menu{grid-area:sheet;border-top:1px solid var(--line)}
+.phone:not([data-panel=settings]) .pane,.phone:not([data-panel=layers]) aside{display:none!important}
+.phone .pane{padding:10px 14px;max-height:44dvh;overflow:auto}
+.phone aside{border-left:0;height:42dvh}
+.phone #layerbox{min-height:0;padding:8px 14px 0}
+.phone #layers .pick{min-height:46px}.phone .icon{width:40px;min-height:44px}.phone #layers .peelone{min-height:36px}
+.phone .sliders{grid-template-columns:1fr 1fr;gap:6px 18px}
+.phone #p-throw{display:block;overflow:visible;position:relative}
+.phone #p-throw[hidden]{display:none}
+.phone input[type=range]{height:34px}
+.phone #p-throw figure{position:absolute;left:10px;bottom:calc(100% + 10px);pointer-events:none;box-shadow:0 3px 12px #0004;border-radius:4px;z-index:1}
+.phone[data-chosen] #p-throw figure{display:none}
+.phone #pv{width:108px;height:72px}
+.phone[data-panel=menu] #menu{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px 14px;max-height:62dvh;overflow:auto}
+.phone #menu .group{display:contents}
+.phone #menu #name,.phone #menu #canvasbox{grid-column:1/-1;max-width:none;margin:0;width:100%}
+.phone #menu #name{border-color:var(--line);height:44px}
+.phone #menu #canvasbox{padding:4px 0;border:0}.phone #menu #sound{margin:0}.phone #menu #help{margin:0}
+.phone #custombox input{height:44px;font-size:16px}
+.phone input[type=color]{height:40px;width:52px}
+.phone #zoom{top:8px;right:8px}
+.phone #zoomin,.phone #zoomout,.phone #zoomout:disabled~#zoomed{display:none}
+.phone #zoom button{min-height:38px}
+.phone #hint{bottom:auto;top:8px}
+.phone:not([data-panel='']) #hint{opacity:0}
+.phone #banner{top:6px;max-width:96%;padding:4px 4px 4px 10px;gap:6px;font-size:14px;line-height:1.2}
+.phone #banner button{min-height:40px;padding:0 9px}
+.phone #straight{right:8px;bottom:8px}
+.phone #note{bottom:auto;top:58px;width:max-content;max-width:92vw}
+.phone dialog{width:94vw;max-width:none;max-height:88dvh;padding:18px 16px}
+.phone .end{flex-wrap:wrap}
+
+/* Phones, held sideways: the canvas on the left, everything else in a column on the right */
+@media(orientation:landscape){
+.phone body{grid-template:auto auto auto minmax(0,1fr) auto/minmax(0,1fr) 312px;grid-template-areas:"head tools" "stage strip" "stage panels" "stage sheet" "stage sheet"}
+.phone header{border-right:1px solid var(--line)}
+.phone header button{min-height:38px}
+.phone #tools{padding:3px 6px}
+.phone #strip{border-left:1px solid var(--line)}
+.phone .pane,.phone aside,.phone #menu{height:auto;max-height:none!important;border-top:0;min-height:0}
+.phone #p-throw{overflow:auto}
+.phone #p-throw figure{position:relative;left:0;bottom:0;margin:0 0 8px;width:108px;box-shadow:none}
+.phone .sliders small{display:none}
+}
+@media(orientation:portrait) and (max-height:620px){.phone #p-throw figure{display:none}}

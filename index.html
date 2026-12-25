@@ -5,7 +5,7 @@
 <title>Splatelier</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23d3202a'><path d='M10.0 3.0C10.4 2.2 11.6 1.9 12.4 2.8C13.2 3.7 13.2 7.1 14.3 7.7C15.4 8.3 16.9 6.0 17.9 6.0C18.8 6.0 19.4 6.8 19.2 7.7C19.0 8.7 16.4 9.9 16.9 11.0C17.3 12.0 20.8 12.2 21.5 13.1C22.3 14.0 22.0 15.1 20.9 15.5C19.8 16.0 16.8 14.8 15.9 15.5C15.0 16.1 16.5 18.0 16.2 18.8C15.9 19.6 15.1 20.0 14.3 19.7C13.4 19.3 13.0 16.8 11.8 17.0C10.6 17.2 9.1 20.3 8.0 20.8C6.8 21.3 5.9 20.7 5.8 19.5C5.7 18.2 7.9 15.6 7.5 14.4C7.1 13.2 4.5 14.0 3.8 13.4C3.1 12.8 3.0 11.9 3.7 11.2C4.4 10.5 7.1 10.9 7.5 9.9C7.9 8.9 5.8 7.0 5.9 6.0C5.9 5.0 6.8 4.4 7.6 4.6C8.5 4.8 9.8 7.4 10.2 7.1C10.7 6.8 9.6 3.8 10.0 3.0z'/><circle cx='21.3' cy='6.2' r='1.5'/><circle cx='3.2' cy='20.8' r='1.2'/></svg>">
 <meta name="claude:search" content="Splatelier, a painting app where you throw paint balloons at a canvas with a slingshot gesture. Each balloon bursts into splashes, droplets and drips and stays an editable layer that can be changed, hidden, reordered or deleted. The canvas turns in 3D, and masking tape and stencils keep areas clean. Action painting and splatter art tool with replay, project files and PNG export.">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -17,6 +17,7 @@
   <div class="group"><button id="undo" title="Ctrl+Z">Undo</button><button id="redo" title="Ctrl+Shift+Z">Redo</button><button id="replay">Replay</button></div>
   <button id="sound" title="M">Sound: on</button>
   <button id="help">Guide</button>
+  <button class="fornarrow" data-open="menu" aria-expanded="false" aria-controls="menu">Menu</button>
 </header>
 
 <main id="stage">
@@ -24,9 +25,10 @@
   <div id="banner" hidden><span></span><button id="again">Burst differently</button><button id="done">Done</button></div>
   <div id="zoom" role="group" aria-label="Zoom"><button id="zoomout" aria-label="Zoom out" title="−" disabled>−</button><button id="zoomed" title="Show the whole canvas (0)">100%</button><button id="zoomin" aria-label="Zoom in" title="+">+</button></div>
   <i id="loupe" hidden></i>
+  <canvas id="lens" hidden></canvas>
   <div id="dial" hidden></div>
   <button id="straight" hidden>Straighten</button>
-  <p id="hint">Press where the balloon should land, pull back and let go. Hold the right mouse button to turn the canvas.</p>
+  <p id="hint" data-touch="Put a finger where the balloon should land, pull back and let go. Two fingers zoom and move the canvas.">Press where the balloon should land, pull back and let go. Hold the right mouse button to turn the canvas.</p>
   <p id="fail" hidden>The app cannot paint in this browser. Please open it in the newest Chrome, Edge or Firefox. If that does not help, try another computer.</p>
 </main>
 
@@ -38,6 +40,11 @@
     <label for="bg">Background <input type="color" id="bg"></label>
   </section>
 </aside>
+
+<!-- Small touch screens only, filled by phone.js -->
+<div id="strip"></div>
+<nav id="panels" aria-label="Panels"><button class="fornarrow" data-open="settings" aria-expanded="false">Settings</button><button class="fornarrow" data-open="layers" aria-expanded="false">Layers</button><button id="turn" class="fortouch" aria-pressed="false">Turn</button></nav>
+<div id="menu"></div>
 
 <footer>
   <div id="tools" role="group" aria-label="Tool"><button data-tool="throw">Throw</button><button data-tool="tape">Tape</button><button data-tool="stencil">Stencil</button><button data-tool="cut">Cut</button><button data-tool="brush">Brush</button></div>
@@ -60,7 +67,7 @@
   </div>
   <div id="p-tape" class="pane"><div class="sliders"><label for="tapew"><span>Tape width <output></output></span><input type="range" id="tapew" min="1" max="30"></label></div><p>Drag across the canvas to stick a strip. The canvas under it stays clean.</p></div>
   <div id="p-stencil" class="pane">
-    <div class="line"><div id="shapes" role="group" aria-label="Shape"></div><button id="full" title="Cover the whole canvas with one stencil">Full stencil</button>
+    <div class="line"><div id="shapes" role="group" aria-label="Shape"></div><button id="even" class="fortouch" aria-pressed="false">Equal sides</button><button id="full" title="Cover the whole canvas with one stencil">Full stencil</button>
       <div id="sides" role="group" aria-label="Where paint lands"><button data-inside="1">Paint inside</button><button data-inside="">Paint outside</button></div></div>
     <div class="sliders" id="cutslider"><label for="cutw"><span>Strip width <output></output></span><input type="range" id="cutw" min="1" max="30"></label></div>
     <div class="sliders" id="stencilsliders"><label for="sr"><span>Size <output></output></span><input type="range" id="sr" min="3" max="100"></label><label for="srot"><span>Rotation <output></output></span><input type="range" id="srot" min="-180" max="180"></label></div>
@@ -82,7 +89,7 @@
   <div class="end"><button data-close>Cancel</button><button id="doexport" class="main">Save</button></div></dialog>
 
 <dialog id="d-help" aria-labelledby="t-help"><h2 id="t-help" tabindex="-1" autofocus>Splatelier guide</h2>
-  <dl>
+  <dl class="formouse">
     <dt>Throw</dt><dd>Press where the balloon should land, pull back and let go. It flies away from your hand. A longer pull makes it land flatter and spray further to one side. A click throws it straight.</dd>
     <dt>Balloon settings</dt><dd>Strength: how far the paint sprays. Balloon size: how much paint is inside. Paint thickness: thin paint drips, thick paint stays in clumps. Balloon skin: soft bursts evenly, tough shoots a few jets.</dd>
     <dt>Quick keys for settings</dt><dd>Hold the key shown at a setting (Q, W, E or R) and turn the mouse wheel. Hold two keys to change both. Add Shift for small steps.</dd>
@@ -98,6 +105,20 @@
     <dt>Save</dt><dd>Your paintings are kept in this browser by themselves; find them under “Open”. “Save painting” makes a file that you can open again and change. “Picture or video” saves the finished painting, or a video of how it was made.</dd>
     <dt>Mouse</dt><dd>Left button: use the chosen tool. Wheel: zoom. Press the wheel and drag: move around. Right button and drag: turn the canvas, with Shift spin it. Double right-click: straighten it.</dd>
     <dt>Keys</dt><dd>Ctrl+Z undo, Ctrl+Shift+Z redo, Ctrl+S save, 1 to 5 choose a tool, I dropper, M sound, + and − zoom, 0 whole canvas, Delete removes the chosen row, Esc stops.</dd>
+  </dl>
+  <dl class="fortouch">
+    <dt>Throw</dt><dd>Put a finger where the balloon should land, pull back and let go. It flies away from your hand. A longer pull makes it land flatter and spray further to one side. A tap throws it straight.</dd>
+    <dt>Changed your mind?</dt><dd>Before you let go, touch the canvas with a second finger. Nothing is thrown.</dd>
+    <dt>Zoom and move</dt><dd>Spread two fingers to look closer, or move them together to move around. Tap the percentage to see the whole canvas.</dd>
+    <dt>Turn the canvas</dt><dd>Tap “Turn” and drag with one finger. Twist two fingers to spin it. Tap “Turn” again to go on painting. “Straighten” turns it back.</dd>
+    <dt>Settings</dt><dd>Strength: how far the paint sprays. Balloon size: how much paint is inside. Paint thickness: thin paint drips, thick paint stays in clumps. Balloon skin: soft bursts evenly, tough shoots a few jets.</dd>
+    <dt>Colours</dt><dd>Tap a colour, and slide the row to see more. A dashed + keeps the current colour for later. For the dropper, tap it, move your finger over the painting and lift it on the colour you want.</dd>
+    <dt>Layers</dt><dd>Everything you do is a row in the list, newest on top. Tap a row to change it, then “Done”. Use the eye to hide it and the bin to delete it. Drag it up or down by the dots.</dd>
+    <dt>Tape and stencils</dt><dd>They keep the canvas under them clean. Drag to place them, throw paint over them, then tap “Peel off” under “Layers”. “Put back” returns them.</dd>
+    <dt>Cut</dt><dd>Drag on tape or a stencil to cut a hole down to the canvas. Try it with “Full stencil”, which covers the whole canvas.</dd>
+    <dt>Brush</dt><dd>Write or draw with your finger, for example to sign your painting.</dd>
+    <dt>Canvas</dt><dd>Its shape and colour are under “Menu”.</dd>
+    <dt>Save</dt><dd>Your paintings are kept in this browser by themselves; find them under “Menu”, “Open”. “Save painting” makes a file that also opens on a computer. “Picture or video” saves the finished painting, or a video of how it was made.</dd>
   </dl><div class="end"><button data-close class="main">Start painting</button></div></dialog>
 
 <script src="burst.js"></script>
@@ -110,6 +131,7 @@
 <script src="effects.js"></script>
 <script src="show.js"></script>
 <script src="video.js"></script>
+<script src="phone.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

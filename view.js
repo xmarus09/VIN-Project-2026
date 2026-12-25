@@ -23,7 +23,7 @@ function makeView(frame) {
   };
   const toCanvas = v => [0, 1, 2].map(i => m[i] * v[0] + m[3 + i] * v[1] + m[6 + i] * v[2]); // screen direction -> canvas direction
   return {
-    size(W, H, stageW, stageH) { w = W; h = H; roomX = stageW / 2 - 16; roomY = stageH / 2 - 16; depth = Math.max(W, H) * 2.2; update(); },
+    size(W, H, stageW, stageH, edge) { w = W; h = H; roomX = stageW / 2 - edge; roomY = stageH / 2 - edge; depth = Math.max(W, H) * 2.2; update(); },
     tilt(dx, dy) { ax = clamp(ax - dy * .006, -MAX, MAX); ay = clamp(ay + dx * .006, -MAX, MAX); update(); },
     spin(a) { spin += a; update(); },
     reset() { spin = Math.atan2(Math.sin(spin), Math.cos(spin)); const a = [ax, ay, spin]; return u => { [ax, ay, spin] = a.map(v => v * (1 - u)); update(); }; },

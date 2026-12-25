@@ -8,8 +8,9 @@
   const ICON = {
     eye: '<svg viewBox="0 0 24 24"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/></svg>',
     shut: '<svg viewBox="0 0 24 24"><path d="M3 9.5c2 3 5 4.800 9 4.800s7-1.800 9-4.800M5.500 13l-1.700 2.600M12 14.500V18M18.500 13l1.700 2.600"/></svg>',
+    grip: '<svg viewBox="0 0 24 24"><path stroke-width="3" d="M9 6v.01M15 6v.01M9 12v.01M15 12v.01M9 18v.01M15 18v.01"/></svg>',
     bin: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9.500 7V4.500h5V7M6.500 7l1 13h9l1-13M10.500 11v5M13.500 11v5"/></svg>' };
-  const PAD = .3;               // the overlay reaches this far beyond the canvas, for the flying balloon
+  let PAD = .3;                 // the overlay reaches this far beyond the canvas, for the flying balloon
   const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
   const stage = $('stage'), frame = $('frame'), over = $('over'), ink = over.getContext('2d');
   const R = makeRenderer($('gl'));
@@ -53,16 +54,17 @@
 
     // ---------- picture ----------
     function fit() { // size on screen
-      const b = stage.getBoundingClientRect(), A = aspectOf(H.now.canvas), room = 34;
+      const b = stage.getBoundingClientRect(), A = aspectOf(H.now.canvas), room = Phone.small ? 10 : 34;
       S = Math.max(80, Math.min(b.height - room * 2, (b.width - room * 2) / A));
-      const L = S * view.near, k = Math.min(Math.min(2, devicePixelRatio || 1), Math.max(1000, 4000 / Math.max(A, 1)) / (L * (1 + PAD * 2))); // L = canvas height with zoom
+      const L = S * view.near; PAD = Phone.small ? clamp(130 / L, .05, .9) : .3; // L = canvas height with zoom
+      const k = Math.min(Math.min(2, devicePixelRatio || 1), Math.max(1000, (Phone.small ? 2400 : 4000) / Math.max(A, 1)) / (L * (1 + PAD * 2)));
       Object.assign(frame.style, { width: L * A + 'px', height: L + 'px', left: (b.width - L * A) / 2 + 'px', top: (b.height - L) / 2 + 'px' }); frame.style.setProperty('--edge', 18 * view.near + 'px');
       over.width = L * (A + PAD * 2) * k; over.height = L * (1 + PAD * 2) * k;
       Object.assign(over.style, { left: -PAD * L + 'px', top: -PAD * L + 'px', width: L * (A + PAD * 2) + 'px', height: L * (1 + PAD * 2) + 'px' });
-      view.size(S * A, S, b.width, b.height); repaint = true;
+      view.size(S * A, S, b.width, b.height, Phone.small ? 6 : 16); repaint = true;
     }
-    function setFormat() { // working resolution, about three megapixels
-      const A = aspectOf(H.now.canvas), h = Math.round(Math.min(1500, 2100 / Math.max(A, 1)));
+    function setFormat() { // working resolution, about three megapixels, or one on a phone; saved pictures are always drawn at full size
+      const A = aspectOf(H.now.canvas), h = Math.round(Math.min(1500, 2100 / Math.max(A, 1)) * (Phone.small ? .6 : 1));
       show.reset(); R.resize(Math.round(h * A), h); shownShape = A; fit();
     }
     function startReplay() {
@@ -85,6 +87,7 @@
     }
     function tick() {
       const now = seconds();
+      if (drag?.moved) pinch();
       if (dirty) { show.replay = null; sync(); if (drag?.kind === 'brush') drag.fresh = true; }
       if (show.replay) { if (show.next(now)) ui(); repaint = true; }
       if (levelling) { const u = clamp((now - levelling.at) / .3); levelling.go(1 - (1 - u) ** 3); repaint = true; if (u === 1) { levelling = null; $('straight').hidden = true; } }
@@ -116,7 +119,7 @@
       ink.restore();
       ink.save(); ink.scale(k, k); show.effects(ink, now, view.eye, facing());
       if (hover && !drag && !sel && !show.replay && tool === 'throw' && !show.active.some(a => a.time < .8)) { // what a click here would do
-        ink.globalAlpha = .6 * (1 - clamp((now - hover.at - 1.3) / .4)); if (ink.globalAlpha > .01) Effects.target(ink, { ...next, ...facing() }, hover.x + A / 2, hover.y, A, 1 / view.near);
+        ink.globalAlpha = .6 * (1 - clamp((now - hover.at - 1.3) / .4)); if (ink.globalAlpha > .01) Effects.target(ink, { ...next, ...facing() }, hover.x + A / 2, hover.y, A, thick());
       }
       if (hover && !drag && !sel && !show.replay && tool === 'brush') for (const [c, w] of [['#fff', .004], ['#1d1a17', .002]]) { ink.strokeStyle = c; ink.lineWidth = w / view.near; ink.beginPath(); ink.arc(hover.x + A / 2, hover.y, brushRadius(next.bsize), 0, 7); ink.stroke(); }
       ink.restore();
@@ -125,6 +128,7 @@
         ink.lineWidth = k * .004; ink.setLineDash([k * .012, k * .01]); ink.strokeStyle = '#fff'; ring(t, k, A, 0); ink.strokeStyle = '#1d1a17'; ring(t, k, A, k * .011); ink.setLineDash([]); ink.lineDashOffset = 0;
       }
       if (drag?.kind === 'throw') aim(k, A);
+      magnify(A);
     }
     function ring(t, k, A, shift) {
       ink.lineDashOffset = shift; ink.beginPath();
@@ -143,6 +147,7 @@
       if (filled) { ink.globalAlpha = m.id ? .35 : .92; ink.fillStyle = MATERIAL[m.kind]; coverMask(ink, m, k, A); ink.globalAlpha = 1; }
       maskPath(ink, m, k, A); ink.lineWidth = m.id === sel ? k * .006 : k * .002; ink.strokeStyle = m.id === sel ? '#1d1a17' : '#0004'; ink.stroke();
     }
+    const thick = () => (Phone.small ? clamp(430 / S, 1, 1.8) : 1) / view.near; // thickness of lines and signs, larger on a small canvas
     const facing = () => view.impact([0, 0, -1]); // how a balloon flying straight into the screen meets the canvas
     // THE THROW. Everything about how a pull becomes a flight is here. The pull is read in the
     // plane of the screen, so turning the canvas never turns the throw. The balloon flies into
@@ -156,7 +161,7 @@
       return { power: next.power, ...(l < .02 ? facing() : view.impact([-d.px / l * Math.sin(a), -d.py / l * Math.sin(a), -Math.cos(a)])) };
     }
     function aim(k, A) {
-      const p = throwOf(drag), x = drag.x0 + A / 2, y = drag.y0, l = Math.hypot(drag.px, drag.py), u = pullOf(drag), pulled = l >= .02, r = radiusOf(next.size), f = 1 / view.near;
+      const p = throwOf(drag), x = drag.x0 + A / 2, y = drag.y0, l = Math.hypot(drag.px, drag.py), u = pullOf(drag), pulled = l >= .02, r = radiusOf(next.size), f = thick();
       const hx = drag.x + A / 2, hy = drag.y;
       ink.save(); ink.scale(k, k); Effects.target(ink, { ...next, ...p }, x, y, A, f);
       const back = Math.atan2(hy - y, hx - x);
@@ -164,8 +169,11 @@
         const nx = -Math.sin(back), ny = Math.cos(back), w = lerp(.011, .005, u) * f; ink.lineCap = 'round';
         for (const side of [-1, 1]) for (const [col, lw] of [['#fff', w + .005 * f], ['#8a3b22', w]]) { ink.strokeStyle = col; ink.lineWidth = lw; ink.beginPath(); ink.moveTo(x + nx * side * .035, y + ny * side * .035); ink.lineTo(hx + nx * side * r * .85, hy + ny * side * r * .85); ink.stroke(); }
       }
-      Effects.ball(ink, hx, hy, r, next.colour, facing(), pulled ? back : -1.2, pulled ? .35 * u : 0);
-      if (pulled) Effects.angle(ink, hx + (hx < A / 2 ? -1 : 1) * (r * 1.3 + .075 * f), hy, p.slant, f); // beside the balloon, on the outer side
+      if (pulled || !drag.touch) Effects.ball(ink, hx, hy, r, next.colour, facing(), pulled ? back : -1.2, pulled ? .35 * u : 0);
+      if (pulled && drag.touch) { // the finger hides the balloon, so the angle is shown at the landing point, away from the hand
+        const far = .13 * f + .05, spots = [Math.PI, Math.PI / 2, -Math.PI / 2, 2.4, -2.4].map(a => [x + Math.cos(back + a) * far, y + Math.sin(back + a) * far]);
+        const [ax, ay] = spots.find(([p, q]) => p > .07 * f && p < A - .07 * f && q > .07 * f && q < 1 - .05 * f) ?? spots[0]; Effects.angle(ink, ax, ay, p.slant, f);
+      } else if (pulled) Effects.angle(ink, hx + (hx < A / 2 ? -1 : 1) * (r * 1.3 + .075 * f), hy, p.slant, f); // beside the balloon, on the outer side
       ink.restore();
     }
 
@@ -177,6 +185,65 @@
     function mute(v) { quiet = v; try { localStorage.setItem('paint-balloon:quiet', v ? '1' : '0'); } catch { } if (v) { if (sound) sound.on = false; } else wake(); $('sound').textContent = v ? 'Sound: off' : 'Sound: on'; }
     addEventListener('pointerdown', wake, true); addEventListener('keydown', wake, true);
     $('sound').onclick = () => mute(!quiet); mute(quiet);
+
+    // ---------- fingers ----------
+    // One finger does what the left mouse button does. A second finger takes that back, and
+    // both together zoom and move. With Turn on, one finger turns the canvas and two can spin it.
+    const fingers = new Map(); let turning = false, even = false; // even: tape and stencils as wide as high, like Shift
+    const setTurning = v => { if (turning && !v) $('note').classList.remove('on'); turning = v; press($('turn'), v); if (v) { setPicking(false); $('hint').classList.add('gone'); note('Drag on the canvas to turn it. Tap “Turn” again to go on painting.'); } };
+    $('turn').onclick = () => setTurning(!turning);
+    $('even').onclick = () => { even = !even; press($('even'), even); };
+    const both = () => { const [a, b] = [...fingers.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, wide: Math.max(24, Math.hypot(a.x - b.x, a.y - b.y)), a: Math.atan2(b.y - a.y, b.x - a.x) }; };
+    function pinch() { // once a frame
+      const n = both(), l = drag.last, c = centre(); drag.moved = false; drag.last = n;
+      view.pan(n.x - l.x, n.y - l.y); if (turning) { view.spin(Math.atan2(Math.sin(n.a - l.a), Math.cos(n.a - l.a))); $('straight').hidden = !view.turned; }
+      zoom(view.near * n.wide / l.wide, n.x - c[0], n.y - c[1]);
+    }
+    function takeBack() { if (drag?.kind === 'move') H.cancel(); else if (drag?.kind === 'brush') dirty = true; drag = null; repaint = true; }
+    const mine = e => { e.preventDefault(); e.stopImmediatePropagation(); }; // the mouse part below does not see it
+    const onStage = (name, act) => stage.addEventListener(name, e => { if (e.pointerType === 'touch') act(e); }, true);
+    onStage('pointerdown', e => {
+      if (e.target.closest('button,#banner')) return;
+      const writing = drag?.kind === 'brush' && (drag.pts.length > 6 || seconds() - drag.at > .25); // a resting palm does not spoil a stroke
+      if (fingers.size > 1 || writing) return mine(e);
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (fingers.size === 2) { takeBack(); $('loupe').hidden = true; levelling = null; drag = { kind: 'pinch', last: both() }; }
+      else if (picking) { drag = { kind: 'pick' }; loupe(e); }
+      else if (turning) { levelling = null; drag = { kind: 'turn', button: 0, sx: e.clientX, sy: e.clientY }; }
+      else return; // the chosen tool
+      stage.setPointerCapture(e.pointerId); mine(e);
+    });
+    onStage('pointermove', e => {
+      const f = fingers.get(e.pointerId); if (!f || !drag) return mine(e);
+      f.x = e.clientX; f.y = e.clientY;
+      if (drag.kind === 'pinch') drag.moved = true; else if (drag.kind === 'pick') loupe(e); else if (drag.kind !== 'rest') return;
+      mine(e);
+    });
+    const lifted = e => {
+      if (!fingers.delete(e.pointerId) || !drag) return mine(e);
+      if (drag.kind === 'pinch' || drag.kind === 'rest') drag = fingers.size ? { kind: 'rest' } : null; // the finger that is left does not paint
+      else if (drag.kind === 'pick') { drag = null; $('loupe').hidden = true; const c = e.type === 'pointerup' && colourUnder(e); if (c) { setPicking(false); tweak({ colour: c }); } }
+      else return;
+      hover = null; repaint = true; mine(e);
+    };
+    onStage('pointerup', lifted); onStage('pointercancel', lifted);
+    // A finger has less room than a mouse. The longest pull is short enough for a thumb, and shorter
+    // still when the edge of the screen is near, so every angle can be reached from every place.
+    function reachable(d, e) {
+      const dx = e.clientX - d.sx, dy = e.clientY - d.sy, l = Math.hypot(dx, dy), STILL = 10; if (l < STILL) { d.px = d.py = 0; return; } // a tap is never quite still
+      const ux = dx / l, uy = dy / l, room = Math.min(ux > 0 ? (innerWidth - 14 - d.sx) / ux : ux < 0 ? (14 - d.sx) / ux : 1e4, uy > 0 ? (innerHeight - 14 - d.sy) / uy : uy < 0 ? (14 - d.sy) / uy : 1e4);
+      const full = Math.max(24, Math.min(.47 * S, 130, room)), pull = .02 + .45 * clamp((l - STILL) / (full - STILL)); d.px = ux * pull; d.py = uy * pull;
+    }
+    // The finger covers the spot it works on, so a lens above it shows that spot enlarged.
+    const lens = $('lens'), glass = lens.getContext('2d'), LENS = 104; lens.width = lens.height = LENS * 2;
+    function magnify(A) {
+      const f = drag?.touch && (drag.kind === 'throw' ? pullOf(drag) === 0 : ['tape', 'stencil', 'cut'].includes(drag.kind)) && [...fingers.values()][0]; lens.hidden = !f; if (!f) return;
+      const b = stage.getBoundingClientRect(), n = 2 * LENS, r = LENS / 2 / (S * view.near * 1.7), at = drag.kind === 'throw' ? [drag.x0, drag.y0] : [drag.x, drag.y]; // r = half its view, in canvas units
+      glass.fillStyle = '#cbc5bc'; glass.fillRect(0, 0, n, n);
+      for (const [pic, k, edge] of [[$('gl'), $('gl').height, 0], [over, over.height / (1 + PAD * 2), PAD]]) glass.drawImage(pic, (at[0] + A / 2 + edge - r) * k, (at[1] + edge - r) * k, 2 * r * k, 2 * r * k, 0, 0, n, n);
+      const x = f.x - b.left, y = f.y - b.top, up = y > LENS + 50; // above the finger, or beside it near the top
+      lens.style.left = clamp(up ? x - LENS / 2 : x + (x > b.width / 2 ? -LENS - 46 : 46), 4, b.width - LENS - 4) + 'px'; lens.style.top = Math.max(4, up ? y - LENS - 46 : y - LENS / 2) + 'px';
+    }
 
     // ---------- mouse ----------
     const centre = () => { const b = stage.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; };
@@ -198,7 +265,7 @@
         stopReplay(); $('hint').classList.add('gone');
         if (sel) drag = { kind: 'move', x, y };
         else drag = { kind: tool, x0: x, y0: y, x, y, pts: [[x, y]], sx: e.clientX, sy: e.clientY, px: 0, py: 0, at: seconds() };
-        drag.button = 0; if (drag.kind === 'brush') dip(drag);
+        drag.button = 0; drag.touch = e.pointerType === 'touch'; if (drag.kind === 'brush') dip(drag);
       } else return;
       stage.setPointerCapture(e.pointerId);
     });
@@ -225,9 +292,10 @@
       }
       const moved = Math.hypot(x - drag.x, y - drag.y); if (drag.kind === 'tape') play('unroll', moved);
       drag.x = x; drag.y = y; drag.px = (e.clientX - drag.sx) / S; drag.py = (e.clientY - drag.sy) / S; // pull in screen space
+      if (drag.touch && drag.kind === 'throw') reachable(drag, e);
       if (drag.kind === 'throw' && Math.hypot(drag.px, drag.py) >= .02) play('stretch', pullOf(drag), moved);
       if (shapeFor(drag.kind) === 'outline') { const q = drag.pts.at(-1); if (Math.hypot(x - q[0], y - q[1]) > .008 / view.near && drag.pts.length < 600) drag.pts.push([x, y]); }
-      drag.even = e.shiftKey; // as wide as high
+      drag.even = e.shiftKey || even; // as wide as high
       if (drag.kind !== 'throw') drag.draft = draft(drag);
     });
     stage.addEventListener('pointerup', e => {
@@ -342,16 +410,17 @@
     function ui() {
       const s = H.now; if (sel && !chosen()) sel = null;
       const t = layer(), m = mask(), signing = t ? !!t.strokes : !m && tool === 'brush', kind = t || signing ? 'throw' : m ? m.kind : tool, cutting = kind === 'cut', pane = cutting ? 'stencil' : kind, shape = m ? m.shape : cutting ? next.cut : next.shape; // cuts share the stencil panel, the brush shares the one for throws
+      document.documentElement.toggleAttribute('data-chosen', !!sel);
       if (document.activeElement !== $('name')) $('name').value = s.name;
       $('undo').disabled = !H.canUndo; $('redo').disabled = !H.canRedo; $('replay').disabled = !s.items.some(q => q.colour && !q.hidden);
       $('replay').textContent = show.replay ? 'Stop' : 'Replay';
       $('format').value = s.canvas.format; $('custombox').hidden = s.canvas.format !== 'custom'; $('cw').value = s.canvas.w ?? ''; $('ch').value = s.canvas.h ?? ''; $('bg').value = s.canvas.bg;
-      for (const k of ['throw', 'tape', 'stencil']) $('p-' + k).hidden = pane !== k;
+      document.documentElement.dataset.pane = pane; for (const k of ['throw', 'tape', 'stencil']) $('p-' + k).hidden = pane !== k;
       document.querySelectorAll('#tools button').forEach(b => press(b, !sel && b.dataset.tool === tool));
-      $('again').hidden = !t || signing; $('s-throw').hidden = signing; $('s-brush').hidden = !signing; $('brushtip').hidden = !!t; $('stencilsliders').hidden = !(m && 'r' in m) || shape === 'full'; $('cutslider').hidden = !(cutting && shape === 'strip'); $('sides').hidden = cutting || shape === 'full'; $('full').hidden = cutting || !!m; $('stenciltip').hidden = !!m && shape !== 'full';
+      $('again').hidden = !t || signing; $('s-throw').hidden = signing; $('s-brush').hidden = !signing; $('brushtip').hidden = !!t; $('stencilsliders').hidden = !(m && 'r' in m) || shape === 'full'; $('cutslider').hidden = !(cutting && shape === 'strip'); $('sides').hidden = cutting || shape === 'full'; $('full').hidden = cutting || !!m; $('even').hidden = !!m || shape === 'outline' || shape === 'strip'; $('stenciltip').hidden = !!m && shape !== 'full';
       const how = shape === 'strip' ? 'Drag across' : shape === 'outline' ? 'Draw a closed outline on' : 'Drag from one corner to the opposite one on';
       $('stenciltip').textContent = shape === 'full' ? 'This stencil covers the whole canvas. Use Cut to make holes in it.' : cutting ? `${how} tape or a stencil to cut a hole. Paint thrown later gets through it.`
-        : shape === 'outline' ? 'Draw a closed outline on the canvas.' : 'Drag from one corner to the opposite one. Hold Shift to make it as wide as it is high.';
+        : shape === 'outline' ? 'Draw a closed outline on the canvas.' : 'Drag from one corner to the opposite one. ' + Phone.say('Hold Shift to make', '“Equal sides” makes') + ' it as wide as it is high.';
       $('shapes').querySelectorAll('button').forEach(b => { b.hidden = b.dataset.s === 'strip' && !cutting || m?.shape === 'full'; b.disabled = !!m && b.dataset.s !== shape && [m.shape, b.dataset.s].some(v => v === 'outline' || v === 'strip'); });
       $('banner').hidden = !sel; $('banner').firstElementChild.textContent = sel ? `Editing ${nameOf(t || m)}. ${m?.shape === 'full' ? '' : 'Drag on the canvas to move it.'}` : '';
 
@@ -361,9 +430,9 @@
       $('nolayers').hidden = s.items.length > 0; $('peelall').hidden = on.length < 2;
       $('layers').replaceChildren(...s.items.toReversed().map(q => { // newest on top
         const li = document.createElement('li'), name = nameOf(q), isPeel = q.kind === 'peel', dot = document.createElement('i'), n = document.createElement('span');
-        const p = button('pick', '', () => { if (!isPeel) select(sel === q.id ? null : q.id); }); n.textContent = name; p.title = name;
+        const p = button('pick', '', () => { if (!isPeel) { select(sel === q.id ? null : q.id); Phone.editing(!!sel); } }); n.textContent = name; p.title = name;
         dot.className = q.kind === 'balloon' ? 'blob' : q.kind === 'brush' ? 'chip brush blob' : `chip ${q.kind}`; dot.style.background = q.colour || MATERIAL[q.kind] || 'none'; p.append(dot, n); if (!isPeel) press(p, sel === q.id); p.style.background = 'none'; p.style.color = 'inherit';
-        li.dataset.id = q.id; li.className = `${q.kind} ${sel === q.id ? 'sel' : ''} ${q.hidden ? 'off' : ''}`; li.append(p);
+        li.dataset.id = q.id; li.className = `${q.kind} ${sel === q.id ? 'sel' : ''} ${q.hidden ? 'off' : ''}`; if (Phone.touch) li.append(button('icon grip', `Move ${name}`, null, ICON.grip)); li.append(p);
         const peeled = isMask(q) && !q.hidden && s.items.some(o => o.kind === 'peel' && o.of.includes(q.id));
         if (on.some(m => m.id === q.id)) { const b = button('peelone', 'Peel off', () => peel([q.id])); b.title = `Peel off ${name} and show the clean canvas under it`; li.append(b); }
         else if (peeled || isPeel) { const b = button('peelone', 'Put back', () => putBack(isPeel ? q.of : [q.id])); b.title = `Put back ${isPeel ? q.of.map(id => nameOf(s.items.find(o => o.id === id))).join(', ') : name}`; li.append(b); }
@@ -380,7 +449,8 @@
     // to show where it will land, and the painting changes once, when the row has settled.
     const list = $('layers'), SETTLE = calm ? 0 : 170; let row = null, wasDrag = false;
     list.addEventListener('pointerdown', e => {
-      wasDrag = false; const li = e.target.closest('li'); if (e.button || row || !li || e.target.closest('.icon,.peelone')) return;
+      wasDrag = false; const li = e.target.closest('li'); const grip = e.target.closest('.grip');
+      if (e.button || row || !li || !grip && (e.pointerType === 'touch' || e.target.closest('.icon,.peelone'))) return; // a finger on the row itself scrolls the list
       row = { li, y: e.clientY, at: e.clientY, pointer: e.pointerId };
     });
     function lift() {
@@ -466,7 +536,7 @@
     }
 
     // Colour picker: takes the colour of the paint under the mouse
-    function setPicking(v) { if (v) stopReplay(); picking = v; hover = null; repaint = true; press($('pick'), v); stage.classList.toggle('picking', v); $('loupe').hidden = true; }
+    function setPicking(v) { if (v) { stopReplay(); setTurning(false); } picking = v; hover = null; repaint = true; press($('pick'), v); stage.classList.toggle('picking', v); $('loupe').hidden = true; }
     function colourUnder(e) {
       const [x, y] = at(e); if (Math.abs(x) > aspectOf(H.now.canvas) / 2 || y < 0 || y > 1) return null;
       return show.colourAt(x, y, [...H.now.items.filter(o => o.colour).map(o => o.colour), ...Object.values(MATERIAL), H.now.canvas.bg]);
@@ -485,7 +555,7 @@
     }
     $('full').onclick = () => { place({ kind: 'stencil', ...FULL }); note('The whole canvas is covered. Use Cut to make holes in it.'); };
     $('sides').onclick = e => { const b = e.target.closest('button'); if (b) tweak({ inside: !!b.dataset.inside }); };
-    const useTool = t => { tool = t; select(null); };
+    const useTool = t => { tool = t; setTurning(false); select(null); };
     $('tools').onclick = e => { const b = e.target.closest('button'); if (b) useTool(b.dataset.tool); };
     $('peelall').onclick = () => peel(walk(H.now.items).on.map(m => m.id));
     const setCanvas = patch => H.set({ ...H.now, canvas: { ...H.now.canvas, ...patch } });
@@ -510,7 +580,7 @@
     $('name').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
     $('undo').onclick = () => H.undo(); $('redo').onclick = () => { animateNew = true; H.redo(); };
     $('replay').onclick = () => show.replay ? stopReplay() : startReplay();
-    $('done').onclick = () => select(null); $('straight').onclick = straighten;
+    $('done').onclick = () => { select(null); Phone.editing(false); }; $('straight').onclick = straighten;
 
     // ---------- files ----------
     // A painting in progress is kept under Open before another one takes its place
@@ -521,7 +591,7 @@
     let warned = 0; // where the browser keeps nothing, ask for a second click before a painting is lost
     const mayLeave = () => {
       if (!H.now.items.length || shelf.save(H.now, thumbnail()) || seconds() - warned < 8) return true;
-      warned = seconds(); note('This painting would be lost. Use “Save painting” first, or click again to go on without it.'); return false;
+      warned = seconds(); note(`This painting would be lost. Use “Save painting” first, or ${Phone.say('click', 'tap')} again to go on without it.`); return false;
     };
     $('new').onclick = () => { if (!mayLeave()) return; load({ ...blank(), canvas: { ...H.now.canvas } }); note('New canvas. Your last painting is under Open.'); };
     $('save').onclick = () => deliver(fileName('.json'), new Blob([writeProject(H.now)], { type: 'application/json' }));
@@ -602,6 +672,7 @@
       else if (k === '+' || k === '=') $('zoomin').click(); else if (k === '-') $('zoomout').click(); else if (k === '0') zoom(1);
       else if ('12345'.includes(k)) useTool(['throw', 'tape', 'stencil', 'cut', 'brush'][k - 1]);
     });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && saveTimer) saveNow(); }); // phones may close a hidden page without a word
     addEventListener('pagehide', () => { if (saveTimer) saveNow(); });
     $('gl').addEventListener('webglcontextlost', e => { e.preventDefault(); if (saveTimer) saveNow(); note('The picture disappeared for a moment. Your painting is coming back.'); setTimeout(() => location.reload(), 1200); });
 

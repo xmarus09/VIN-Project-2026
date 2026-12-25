@@ -29,7 +29,8 @@ The app runs at https://xmarus09.github.io/VIN-Project-2026/ on GitHub Pages, se
 | `show.js` | Plays everything over time; used by the screen and by the video |
 | `video.js` | Replay as an MP4 file, drawn frame by frame, with sound |
 | `mp4-muxer.js` | Third-party library (MIT licence) that writes the MP4 file; loaded only for videos |
-| `app.js` | Mouse, panels, replay, files and keyboard |
+| `phone.js` | Layout for small touch screens: moves parts of the window into a bar and panels at the bottom |
+| `app.js` | Mouse, fingers, panels, replay, files and keyboard |
 | `manual/` | Pictures for `README.md` |
 | `samples/` | Sample works: a project file and the pictures exported from it |
 
@@ -42,6 +43,14 @@ The app runs at https://xmarus09.github.io/VIN-Project-2026/ on GitHub Pages, se
 - **Brush** (`brushwork`): everything about a piece of a stroke depends only on the stroke up to there, so drips never move while somebody draws. Strokes with equal settings and less than 3 seconds between them share one layer.
 - **Tape and stencils**: `walk(items)` finds which sheets lay on the canvas at each throw. Paint on the sheets is a second surface (`sheetsOf`, `landed` in `painter.js`): sheets stack in list order and paint lands on the top one. A cut makes a derived copy of every sheet on the canvas at that moment (`carve`).
 - **Video**: WebCodecs, 30 frames per second on its own clock. H.264 first, then VP9; AAC first, then Opus.
+
+## Phones
+
+- `Phone.touch` is true when the main pointer is a finger, `Phone.small` when the screen is small too. The classes `touch` and `phone` on `<html>` do the same in `style.css`. With a mouse neither is set, and the window must look and work exactly as without them.
+- `phone.js` moves the existing elements, so every control exists once and keeps its handlers.
+- Fingers are handled in `app.js` before the mouse handlers of `#stage` see them: one finger passes through as the left button, two zoom and move, and a second finger takes back what the first one was doing.
+- The working picture is smaller on a phone. Saved pictures come from the list, so they are the same on every device.
+- Videos on phones use the hardware encoder, in sizes that are multiples of 16.
 
 ## Project file
 

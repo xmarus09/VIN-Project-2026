@@ -118,6 +118,7 @@ function makeHistory(first, onChange) {
     preview(s) { before ??= now; now = s; onChange(false); },
     set(s) { past.push(before ?? now); if (past.length > 500) past.shift(); before = null; future = []; now = s; onChange(true); },
     commit() { if (before && before !== now) this.set(now); before = null; },
+    cancel() { if (before) { now = before; before = null; onChange(true); } }, // forget a change in progress
     undo() { this.commit(); if (past.length) { future.push(now); now = past.pop(); onChange(true); } },
     redo() { this.commit(); if (future.length) { past.push(now); now = future.pop(); onChange(true); } },
     load(s) { past = []; future = []; before = null; now = s; onChange(true); },
@@ -143,5 +144,5 @@ const hosted = window.claude?.use ? window.claude.use('downloads') : null;
 async function giveFile(filename, blob) {
   if (hosted) { const d = await hosted; if (!d) throw plain('Files cannot be saved here. Please open the app in its own tab.'); return d.save({ filename, data: blob }); }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
