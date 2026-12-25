@@ -58,7 +58,9 @@ The dark patch shows where the paint lands. The dashed line shows how far most d
 - **Turn:** hold the right mouse button and move. A balloon thrown at a turned canvas leaves a longer splash, and its drips run to the lowest edge.
 - **Spin:** do the same while holding Shift.
 - **Straighten:** double-click the right button.
-- **Zoom:** turn the mouse wheel. To move around, hold Space and drag. Click the percentage to see the whole canvas.
+- **Zoom:** turn the mouse wheel. It zooms to the spot under the mouse.
+- **Move around when zoomed in:** press the wheel and drag, or hold Space and drag.
+- **See the whole canvas again:** click the percentage at the top right of the canvas, or press 0.
 
 ## Change anything later
 
@@ -123,6 +125,18 @@ Saved files usually go to your Downloads folder. Making a video can take a few m
 
 Your paintings are also kept in the browser by themselves. If you clear the browser's data they are gone, so use **Save painting** for the ones you care about.
 
+## Mouse
+
+| Mouse | What it does |
+| --- | --- |
+| Left button | Throw, draw, or use the chosen tool |
+| Turn the wheel | Zoom in and out |
+| Press the wheel and drag | Move around when zoomed in |
+| Right button and drag | Turn the canvas |
+| Shift + right button and drag | Spin the canvas |
+| Double-click the right button | Straighten the canvas |
+| Hold Q, W, E or R and turn the wheel | Change a setting |
+
 ## Keys
 
 | Key | What it does |
@@ -131,7 +145,7 @@ Your paintings are also kept in the browser by themselves. If you clear the brow
 | Ctrl+Shift+Z | Redo |
 | Ctrl+S | Save painting |
 | 1, 2, 3, 4, 5 | Throw, Tape, Stencil, Cut, Brush |
-| Q, W, E, R + mouse wheel | Change a setting |
+| Hold Space and drag | Move around when zoomed in |
 | I | Dropper |
 | M | Sound on or off |
 | + and − | Zoom |
