@@ -49,10 +49,10 @@
     function fit() { // size on screen
       const b = stage.getBoundingClientRect(), A = aspectOf(H.now.canvas), room = 34;
       S = Math.max(80, Math.min(b.height - room * 2, (b.width - room * 2) / A));
-      Object.assign(frame.style, { width: S * A + 'px', height: S + 'px', left: (b.width - S * A) / 2 + 'px', top: (b.height - S) / 2 + 'px' });
-      const k = Math.min(2, devicePixelRatio || 1);
-      over.width = S * (A + PAD * 2) * k; over.height = S * (1 + PAD * 2) * k;
-      Object.assign(over.style, { left: -PAD * S + 'px', top: -PAD * S + 'px', width: S * (A + PAD * 2) + 'px', height: S * (1 + PAD * 2) + 'px' });
+      const L = S * view.near, k = Math.min(Math.min(2, devicePixelRatio || 1), Math.max(1000, 4000 / Math.max(A, 1)) / (L * (1 + PAD * 2))); // L = canvas height with zoom
+      Object.assign(frame.style, { width: L * A + 'px', height: L + 'px', left: (b.width - L * A) / 2 + 'px', top: (b.height - L) / 2 + 'px' }); frame.style.setProperty('--edge', 18 * view.near + 'px');
+      over.width = L * (A + PAD * 2) * k; over.height = L * (1 + PAD * 2) * k;
+      Object.assign(over.style, { left: -PAD * L + 'px', top: -PAD * L + 'px', width: L * (A + PAD * 2) + 'px', height: L * (1 + PAD * 2) + 'px' });
       view.size(S * A, S, b.width, b.height); repaint = true;
     }
     function setFormat() { // working resolution, about three megapixels
@@ -104,7 +104,7 @@
       ink.restore();
       ink.save(); ink.scale(k, k); show.effects(ink, now, view.eye, facing());
       if (hover && !drag && !sel && !show.replay && tool === 'throw' && !show.active.some(a => a.time < .8)) { // what a click here would do
-        ink.globalAlpha = .6 * (1 - clamp((now - hover.at - 1.3) / .4)); if (ink.globalAlpha > .01) Effects.target(ink, { ...next, ...facing() }, hover.x + A / 2, hover.y, 0, A);
+        ink.globalAlpha = .6 * (1 - clamp((now - hover.at - 1.3) / .4)); if (ink.globalAlpha > .01) Effects.target(ink, { ...next, ...facing() }, hover.x + A / 2, hover.y, A, 1 / view.near);
       }
       ink.restore();
       const t = layer();
@@ -121,26 +121,26 @@
     const facing = () => view.impact([0, 0, -1]); // how a balloon flying straight into the screen meets the canvas
     // THE THROW. Everything about how a pull becomes a flight is here. The pull is read in the
     // plane of the screen, so turning the canvas never turns the throw. The balloon flies into
-    // the screen and leans opposite to the pull: the longer the pull, the flatter it comes in.
+    // the screen and leans opposite to the pull: the longer the pull, the flatter it comes in,
+    // up to flat along the screen.
     // A click flies straight in. The canvas tilt then decides the angle of impact. Strength has
     // nothing to do with the pull; it is set by its slider.
-    const FLATTEST = 75 * Math.PI / 180, pullOf = d => clamp((Math.hypot(d.px, d.py) - .02) / .45); // 0 = click, 1 = longest useful pull
+    const FLATTEST = Math.PI / 2, pullOf = d => clamp((Math.hypot(d.px, d.py) - .02) / .45); // 0 = click, 1 = longest useful pull
     function throwOf(d) {
       const l = Math.hypot(d.px, d.py), a = pullOf(d) * FLATTEST;
       return { power: next.power, ...(l < .02 ? facing() : view.impact([-d.px / l * Math.sin(a), -d.py / l * Math.sin(a), -Math.cos(a)])) };
     }
     function aim(k, A) {
-      const p = throwOf(drag), x = drag.x0 + A / 2, y = drag.y0, l = Math.hypot(drag.px, drag.py), u = pullOf(drag), pulled = l >= .02, r = radiusOf(next.size), now = calm ? 0 : seconds();
+      const p = throwOf(drag), x = drag.x0 + A / 2, y = drag.y0, l = Math.hypot(drag.px, drag.py), u = pullOf(drag), pulled = l >= .02, r = radiusOf(next.size), f = 1 / view.near;
       const hx = drag.x + A / 2, hy = drag.y;
-      ink.save(); ink.scale(k, k); Effects.target(ink, { ...next, ...p }, x, y, now, A);
+      ink.save(); ink.scale(k, k); Effects.target(ink, { ...next, ...p }, x, y, A, f);
       const back = Math.atan2(hy - y, hx - x);
       if (pulled) { // the sling: two rubber bands, thinner the further they are pulled
-        const nx = -Math.sin(back), ny = Math.cos(back), w = lerp(.011, .005, u); ink.lineCap = 'round';
-        for (const side of [-1, 1]) for (const [col, lw] of [['#fff', w + .005], ['#8a3b22', w]]) { ink.strokeStyle = col; ink.lineWidth = lw; ink.beginPath(); ink.moveTo(x + nx * side * .035, y + ny * side * .035); ink.lineTo(hx + nx * side * r * .85, hy + ny * side * r * .85); ink.stroke(); }
-        ink.strokeStyle = '#fff'; ink.lineWidth = .004; ink.setLineDash([.002, .016]); ink.lineCap = 'round'; ink.lineDashOffset = now * .12; ink.beginPath(); ink.moveTo(hx, hy); ink.lineTo(x, y); ink.stroke(); ink.setLineDash([]); ink.lineDashOffset = 0;
+        const nx = -Math.sin(back), ny = Math.cos(back), w = lerp(.011, .005, u) * f; ink.lineCap = 'round';
+        for (const side of [-1, 1]) for (const [col, lw] of [['#fff', w + .005 * f], ['#8a3b22', w]]) { ink.strokeStyle = col; ink.lineWidth = lw; ink.beginPath(); ink.moveTo(x + nx * side * .035, y + ny * side * .035); ink.lineTo(hx + nx * side * r * .85, hy + ny * side * r * .85); ink.stroke(); }
       }
       Effects.ball(ink, hx, hy, r, next.colour, facing(), pulled ? back : -1.2, pulled ? .35 * u : 0);
-      if (pulled) Effects.angle(ink, hx + (hx < A / 2 ? -1 : 1) * (r * 1.3 + .1), hy, Math.asin(p.slant)); // beside the balloon, on the outer side
+      if (pulled) Effects.angle(ink, hx + (hx < A / 2 ? -1 : 1) * (r * 1.3 + .075 * f), hy, p.slant, f); // beside the balloon, on the outer side
       ink.restore();
     }
 
@@ -160,6 +160,7 @@
     stage.addEventListener('contextmenu', e => e.preventDefault());
     stage.addEventListener('pointerdown', e => {
       if (e.target.closest('button,#banner') || drag) return;
+      if (e.button === 1 || e.button === 0 && space) { e.preventDefault(); drag = { kind: 'pan', button: e.button, sx: e.clientX, sy: e.clientY }; stage.setPointerCapture(e.pointerId); return; }
       if (document.activeElement !== document.body) document.activeElement.blur();
       if (e.button === 2) {
         const t = e.timeStamp / 1000; levelling = null; // when the button went down, even if the page is busy
@@ -177,6 +178,7 @@
     });
     stage.addEventListener('pointermove', e => {
       if (!drag) { hover = null; if (tool === 'throw' && !sel && !e.target.closest('button,#banner')) { const [x, y] = at(e); if (Math.abs(x) <= aspectOf(H.now.canvas) / 2 && y >= 0 && y <= 1) hover = { x, y, at: seconds() }; } if (!hover) repaint = true; return; }
+      if (drag.kind === 'pan') { view.pan(e.clientX - drag.sx, e.clientY - drag.sy); drag.sx = e.clientX; drag.sy = e.clientY; return; }
       if (drag.kind === 'turn') {
         const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
         if (Math.abs(dx) + Math.abs(dy) > 3) lastRight = 0; // a real drag is not half of a double click
@@ -202,8 +204,19 @@
       const d = drag; drag = null; hover = null; repaint = true;
       if (d.kind === 'move') H.commit();
       else if (d.kind === 'throw') toss(d);
-      else if (d.kind !== 'turn') { const m = draft(d); if (m) { append(m); play('stick', show.panOf(m)); if (!calm) entering = [{ kind: 'drop', m: H.now.items.at(-1), at: seconds(), dur: .18, height: .05 }]; } }
+      else if (d.kind !== 'turn' && d.kind !== 'pan') { const m = draft(d); if (m) { append(m); play('stick', show.panOf(m)); if (!calm) entering = [{ kind: 'drop', m: H.now.items.at(-1), at: seconds(), dur: .18, height: .05 }]; } }
     });
+    // Zoom: the wheel looks closer at the point under the mouse. Only the view changes, never the painting.
+    let space = false;
+    function zoom(z, sx, sy) { view.zoomTo(z, sx, sy); $('zoomed').textContent = Math.round(view.near * 100) + '%'; $('zoomout').disabled = view.near <= 1; $('zoomin').disabled = view.near >= 6; hover = null; fit(); }
+    stage.addEventListener('wheel', e => {
+      e.preventDefault(); if (drag) return;
+      const c = centre(), step = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1); // some browsers count in lines or pages
+      zoom(view.near * Math.exp(-clamp(step, -300, 300) * (e.ctrlKey ? .01 : .0018)), e.clientX - c[0], e.clientY - c[1]); // ctrlKey: pinch on a touchpad
+    }, { passive: false });
+    $('zoomin').onclick = () => zoom(view.near * 1.4); $('zoomout').onclick = () => zoom(view.near / 1.4); $('zoomed').onclick = () => zoom(1);
+    const hold = v => { space = v; stage.classList.toggle('grab', v); };
+    addEventListener('keyup', e => { if (e.key === ' ') hold(false); }); addEventListener('blur', () => hold(false));
     stage.addEventListener('pointerleave', () => { if (hover) { hover = null; repaint = true; } });
     stage.addEventListener('pointercancel', () => { H.commit(); drag = null; repaint = true; });
 
@@ -345,7 +358,7 @@
     $('done').onclick = () => select(null); $('straight').onclick = straighten;
 
     // ---------- files ----------
-    const load = p => { sel = null; if (saveTimer) saveNow(); H.load(p); view.reset()(1); $('straight').hidden = true; };
+    const load = p => { sel = null; if (saveTimer) saveNow(); H.load(p); view.reset()(1); zoom(1); $('straight').hidden = true; };
     const fileName = ext => (H.now.name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim() || 'painting') + ext;
     async function deliver(name, blob) { try { await giveFile(name, blob); note(`${name} is ready.`); } catch (e) { note(e?.message || 'The file was not saved.'); } }
     $('new').onclick = () => { load({ ...blank(), canvas: { ...H.now.canvas } }); note('New canvas. Your last painting is under Open.'); };
@@ -412,6 +425,8 @@
       else if (k === 'escape') { if (show.replay) stopReplay(); else if (drag && drag.kind !== 'move') { drag = null; repaint = true; } else select(null); }
       else if ((k === 'delete' || k === 'backspace') && sel) remove(sel);
       else if (k === 'm') mute(!quiet);
+      else if (k === ' ' && !e.target.closest('button,input[type=color]')) { e.preventDefault(); hold(true); }
+      else if (k === '+' || k === '=') $('zoomin').click(); else if (k === '-') $('zoomout').click(); else if (k === '0') zoom(1);
       else if ('123'.includes(k)) useTool(['throw', 'tape', 'stencil'][k - 1]);
     });
     addEventListener('pagehide', () => { if (saveTimer) saveNow(); });

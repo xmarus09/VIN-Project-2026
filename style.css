@@ -33,7 +33,7 @@ header{grid-area:head;display:flex;flex-wrap:wrap;align-items:center;gap:8px 20p
 #over{pointer-events:none;transform:translateZ(1px)}
 /* the four sides of the stretched canvas, seen when it is turned */
 .edge{position:absolute;background:var(--side,#d8d2c6)}
-.edge.t,.edge.b{left:0;right:0;height:18px}.edge.l,.edge.r{top:0;bottom:0;width:18px}
+.edge.t,.edge.b{left:0;right:0;height:var(--edge,18px)}.edge.l,.edge.r{top:0;bottom:0;width:var(--edge,18px)}
 .edge.t{top:0;transform-origin:top;transform:rotateX(-90deg);filter:brightness(1.02)}
 .edge.b{bottom:0;transform-origin:bottom;transform:rotateX(90deg);filter:brightness(.72)}
 .edge.l{left:0;transform-origin:left;transform:rotateY(90deg);filter:brightness(.94)}
@@ -44,6 +44,9 @@ header{grid-area:head;display:flex;flex-wrap:wrap;align-items:center;gap:8px 20p
 #hint{bottom:12px;left:0;right:0;margin:auto;width:fit-content;max-width:92%;padding:8px 14px;text-align:center;pointer-events:none;transition:opacity .4s}
 #hint.gone{opacity:0}
 #straight{right:12px;bottom:12px}
+#zoom{position:absolute;top:3px;right:12px;display:flex;background:var(--panel);border-radius:6px;cursor:default}
+#zoom button{border:0;min-height:28px;padding:0 10px}#zoomed{min-width:58px;text-align:center}
+#stage.grab,#stage.grab:active{cursor:grab}
 #straight:hover{background:#fff}
 #fail{padding:32px;max-width:520px;cursor:default}
 

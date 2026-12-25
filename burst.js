@@ -19,7 +19,11 @@ const lerp = (a, b, t) => a + (b - a) * t, clamp = (x, a = 0, b = 1) => Math.min
 
 // How much longer than wide the puddle gets. A round balloon hitting a surface at an angle
 // touches an ellipse of length 1 / cos(angle); slant is the sine of that angle.
-const stretch = slant => 1 + .4 * slant + .8 * (1 / Math.sqrt(1 - Math.min(slant, .94) ** 2) - 1);
+const stretch = slant => 1 + .4 * slant + .8 * (1 / Math.sqrt(1 - Math.min(slant, .94) ** 2) - 1) + 3.2 * graze(slant);
+// The last degrees before flat along the canvas (slant above .96): 0 to 1. The balloon hardly
+// bursts there; it skids and leaves a long streak.
+const graze = slant => slant <= .96 ? 0 : (Math.asin(Math.min(1, slant)) - Math.asin(.96)) / (Math.PI / 2 - Math.asin(.96));
+const skid = (core, slant) => core * 2.6 * graze(slant); // how far the middle of the puddle slides on
 
 // Physical numbers for a throw: how hard it splashes and how wide the sheet of paint spreads.
 const diameter = size => lerp(.028, .2, size); // m
@@ -33,7 +37,7 @@ function spread(t) {
   return { We, Re, K, splash, core };
 }
 const radiusOf = size => diameter(size) / 2 / CANVAS_M; // of the balloon itself, in canvas units
-const forward = (slant, turn) => Math.pow(1 + .85 * slant * Math.cos(turn), 1.7); // slanted throws spray forward
+const forward = (slant, turn) => Math.pow(1 + .85 * slant * Math.cos(turn), 1.7) * lerp(1, .12 + .88 * Math.max(0, Math.cos(turn)) ** 6, graze(slant)); // slanted throws spray forward, a skid only forward
 // How far most of the drops fly in direction a. For aiming; the burst itself adds chance.
 const reach = (t, a, core, splash) => core * (.7 + 1.5 * lerp(.12, 1.8, splash) * forward(t.slant, a - t.dir));
 
@@ -61,13 +65,14 @@ function burst(t) {
 
   // 3. The puddle: overlapping lobes around the impact, stretched along the throw.
   const st = stretch(fwd), thin = Math.pow(st, -.25), ox = cs * core * fwd * .5, oy = sn * core * fwd * .5;
-  add(t.x + ox, t.y + oy, core * .6 * st, core * .6 * thin, t.dir, .02, 1.6);
+  const far0 = skid(core, fwd), sx = cs * far0, sy = sn * far0, tight = lerp(1, .3, graze(fwd)); // a skid slides on and stays narrow
+  add(t.x + ox + sx, t.y + oy + sy, core * .6 * st, core * .6 * thin, t.dir, .02, 1.6);
   const lobes = 34;
   for (let i = 0; i < lobes; i++) {
     const a = i / lobes * 6.283 + R() * .3, e = Math.sqrt(jet(a) * push(a));
     const d = core * lerp(.4, .82, R()) * clamp(e, .5, 2), r = core * lerp(.1, .34, R() * R());
     const along = Math.cos(a - t.dir) * d * lerp(1, st, .8), across = Math.sin(a - t.dir) * d * thin;
-    add(t.x + ox * .6 + cs * along - sn * across, t.y + oy * .6 + sn * along + cs * across, r * 1.25, r, a, .03 + .05 * R(), .8);
+    add(t.x + ox * .6 + sx + cs * along - sn * across, t.y + oy * .6 + sy + sn * along + cs * across, r * 1.25, r, a, .03 + .05 * R(), .8);
   }
 
   // 4. Fingers: the rim breaks into threads that thin out and pinch off into drops.
@@ -75,9 +80,9 @@ function burst(t) {
   for (let i = 0; i < n; i++) {
     const a = (i + gauss() * .8) / n * 6.283, e = jet(a) * push(a) * Math.exp(gauss() * lerp(.4, .9, t.skin));
     const far = core * lerp(.12, 1.8, splash) * e, w0 = core * lerp(.045, .1, R()) * lerp(.65, 2, t.visc);
-    const bend = gauss() * .3, x0 = t.x + ox * .7, y0 = t.y + oy * .7;
+    const bend = gauss() * .3, along = i * .618 % 1 * 2, x0 = t.x + ox * .7 + sx * along, y0 = t.y + oy * .7 + sy * along;
     const at = d => { const b = a + bend * d / (core * 3); return [x0 + Math.cos(b) * d, y0 + Math.sin(b) * d, b]; };
-    const from = core * .7, len = far * lerp(.35, .75, t.visc * .7 + R() * .3); // thick paint holds longer threads
+    const from = core * .7 * tight, len = far * lerp(.35, .75, t.visc * .7 + R() * .3); // thick paint holds longer threads
     for (let u = 0, j = 0; u < 1 && j < 220; j++) {     // step length follows the thread's width, so it never breaks into dots
       const [x, y, b] = at(from + len * u);
       const w = w0 * (Math.pow(1 - u, 2.2) * 1.5 + .17 + .06 * Math.sin(u * 13 + i));
@@ -105,7 +110,7 @@ function burst(t) {
   for (let i = 0; i < mist; i++) {
     const a = R() * 6.283, e = jet(a) * push(a), d = core * (.9 + 3.6 * Math.pow(R(), 1.6) * splash * Math.sqrt(e) * 1.2);
     const r = Math.min(.006, .0009 * Math.pow(R() + .02, -.45));
-    add(t.x + ox + Math.cos(a) * d, t.y + oy + Math.sin(a) * d, r * lerp(1, 1.9, R() * d / core / 4), r, a, .1 + .3 * R());
+    add(t.x + ox + sx + Math.cos(a) * d, t.y + oy + sy + Math.sin(a) * d, r * lerp(1, 1.9, R() * d / core / 4), r, a, .1 + .3 * R());
   }
 
   // 6. Drips: where there is more paint than the canvas can hold, it runs downhill.

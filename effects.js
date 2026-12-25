@@ -17,7 +17,7 @@ const Effects = {
 
   // A balloon on the canvas. On a turned canvas it is drawn longer, so that it looks round on screen.
   ball(c, x, y, r, colour, face, angle, pull) {
-    c.save(); c.translate(x, y); c.rotate(face.dir); c.scale(1 / Math.sqrt(1 - face.slant ** 2), 1); c.rotate(-face.dir);
+    c.save(); c.translate(x, y); c.rotate(face.dir); c.scale(1 / Math.sqrt(1 - Math.min(face.slant, .96) ** 2), 1); c.rotate(-face.dir);
     this.balloon(c, r, colour, angle, pull); c.restore();
   },
   // Coming in along its flight path, with its shadow closing in. `u` = 0 thrown, 1 landing.
@@ -100,38 +100,34 @@ const Effects = {
 
   // Where a throw will land: the middle, the puddle and how far most drops will fly.
   // `p` is the throw. The drops themselves are not shown; they stay a surprise.
-  target(c, p, x, y, time, A) {
-    const { core, splash } = spread(p), st = stretch(p.slant), cs = Math.cos(p.dir), sn = Math.sin(p.dir), HALO = '#fff', INK = '#1d1a17';
-    const both = (wide, thin, dash) => { c.setLineDash(dash || []); c.strokeStyle = HALO; c.lineWidth = wide; c.stroke(); c.strokeStyle = INK; c.lineWidth = thin; c.stroke(); c.setLineDash([]); };
+  // `f` keeps lines and symbols the same size on screen when the canvas is zoomed in.
+  target(c, p, x, y, A, f) {
+    const { core, splash } = spread(p), st = stretch(p.slant), cs = Math.cos(p.dir), sn = Math.sin(p.dir), slide = skid(core, p.slant), HALO = '#fff', INK = '#1d1a17';
+    const both = (wide, thin, dash) => { c.setLineDash((dash || []).map(v => v * f)); c.strokeStyle = HALO; c.lineWidth = wide * f; c.stroke(); c.strokeStyle = INK; c.lineWidth = thin * f; c.stroke(); c.setLineDash([]); };
     c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
     // spray, only where there is canvas
     c.save(); c.beginPath(); c.rect(0, 0, A, 1); c.clip();
-    c.beginPath(); for (let i = 0; i <= 72; i++) { const a = i / 72 * 6.2832, d = reach(p, a, core, splash); c.lineTo(x + cs * core * p.slant * .35 + Math.cos(a) * d, y + sn * core * p.slant * .35 + Math.sin(a) * d); } c.closePath();
+    c.beginPath(); for (let i = 0; i <= 72; i++) { const a = i / 72 * 6.2832, d = reach(p, a, core, splash); c.lineTo(x + cs * (core * p.slant * .35 + slide) + Math.cos(a) * d, y + sn * (core * p.slant * .35 + slide) + Math.sin(a) * d); } c.closePath();
     c.save(); c.globalAlpha *= .13; c.fillStyle = p.colour; c.fill(); c.restore(); both(.0055, .0025, [.012, .014]);
     // puddle
-    c.beginPath(); c.ellipse(x + cs * core * p.slant * .5, y + sn * core * p.slant * .5, core * .85 * st, core * .85 * Math.pow(st, -.25), p.dir, 0, 7);
+    c.beginPath(); c.ellipse(x + cs * (core * p.slant * .5 + slide), y + sn * (core * p.slant * .5 + slide), core * .85 * st, core * .85 * Math.pow(st, -.25), p.dir, 0, 7);
     c.save(); c.globalAlpha *= .5; c.fillStyle = p.colour; c.fill(); c.restore(); c.restore();
-    // which way the paint sprays, stronger for a flatter hit
-    if (p.slant > .12) for (let i = 0; i < 3; i++) {
-      const f = (i + time * 1.6 % 1) / 3, d = core * .85 * st + lerp(.02, .05 + .2 * p.slant, f), w = lerp(.014, .034, p.slant);
-      c.save(); c.globalAlpha *= Math.sin(f * 3.1416); c.translate(x + cs * (core * p.slant * .5 + d), y + sn * (core * p.slant * .5 + d)); c.rotate(p.dir); c.beginPath(); c.moveTo(-w * .6, -w); c.lineTo(w * .3, 0); c.lineTo(-w * .6, w); both(.016, .008); c.restore();
-    }
     // the exact landing point
-    c.beginPath(); c.arc(x, y, .012, 0, 7); for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { c.moveTo(x + i * .007, y + j * .007); c.lineTo(x + i * .021, y + j * .021); } both(.007, .003);
+    c.beginPath(); c.arc(x, y, .012 * f, 0, 7); for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { c.moveTo(x + i * .007 * f, y + j * .007 * f); c.lineTo(x + i * .021 * f, y + j * .021 * f); } both(.007, .003);
     c.restore();
   },
-  // The falling angle, seen from the side: the canvas as a line and the balloon's path to it.
-  // 0 degrees = straight on, near 90 = skimming the canvas.
-  angle(c, x, y, a) {
-    const L = .075, INK = '#1d1a17', dx = -Math.sin(a), dy = -Math.cos(a); // where the balloon comes from
-    c.save(); c.translate(x, y); c.scale(1.35, 1.35); c.lineCap = 'round'; c.lineJoin = 'round';
-    c.fillStyle = '#fffd'; c.beginPath(); c.roundRect(-.062, -.072, .124, .134, .014); c.fill();
-    c.translate(.022, .008); c.strokeStyle = INK; c.lineWidth = .006; c.beginPath(); c.moveTo(-.07, 0); c.lineTo(.028, 0); c.stroke();
-    c.lineWidth = .002; c.setLineDash([.005, .006]); c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -.066); c.stroke(); c.setLineDash([]);
-    c.fillStyle = '#d3202a40'; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, .04, -Math.PI / 2 - a, -Math.PI / 2); c.closePath(); c.fill();
-    c.strokeStyle = c.fillStyle = '#b3161f'; c.lineWidth = .006; c.beginPath(); c.moveTo(dx * L * .85, dy * L * .85); c.lineTo(dx * .014, dy * .014); c.stroke();
-    c.save(); c.rotate(-a); c.beginPath(); c.moveTo(0, -.003); c.lineTo(-.011, -.021); c.lineTo(.011, -.021); c.closePath(); c.fill(); c.restore();
+  // The falling angle, seen from the side: a line for the canvas, a line for the balloon's path,
+  // and the angle between them. 90 degrees = straight on, 180 = flat along the canvas.
+  angle(c, x, y, slant, f) {
+    const a = Math.PI / 2 + Math.asin(slant), px = Math.cos(a) * .058, py = -Math.sin(a) * .058;
+    c.save(); c.translate(x, y); c.scale(f, f); c.lineCap = 'round'; c.lineJoin = 'round';
+    for (const [col, w] of [['#fff', .006], ['#1d1a17', 0]]) { // white edge first, so it reads on any paint
+      c.strokeStyle = col;
+      c.lineWidth = .003 + w; c.beginPath(); c.moveTo(0, 0); c.lineTo(.05, 0); c.moveTo(.024, 0); c.arc(0, 0, .024, 0, -a, true); c.stroke();
+      c.lineWidth = .006 + w; c.beginPath(); c.moveTo(px, py); c.lineTo(0, 0); c.stroke();
+    }
     c.scale(.001, .001); // browsers space letters badly in tiny font sizes
-    c.fillStyle = INK; c.font = '700 38px "Familjen Grotesk",system-ui,sans-serif'; c.textAlign = 'center'; c.fillText(Math.round(a * 180 / Math.PI) + '°', -20, 43); c.restore();
+    c.font = '700 32px "Familjen Grotesk",system-ui,sans-serif'; c.textAlign = 'center'; c.lineWidth = 8; c.strokeStyle = '#fff'; c.fillStyle = '#1d1a17';
+    const text = Math.round(a * 180 / Math.PI) + '°'; c.strokeText(text, 4, 38); c.fillText(text, 4, 38); c.restore();
   },
 };
