@@ -56,12 +56,18 @@ section+section{border-top:1px solid var(--line)}
 #layerbox{flex:1 1 0;min-height:120px;display:flex;flex-direction:column}
 #layerbox h2{display:flex;align-items:center;justify-content:space-between;min-height:30px}
 #peelall{min-height:30px;font-weight:500}
-#layers{list-style:none;margin:8px -14px 0;padding:0;overflow-y:auto}
+#layers{position:relative;list-style:none;margin:8px -14px 0;padding:0;overflow:hidden auto;user-select:none;-webkit-user-select:none}
 #layers li{display:flex;align-items:center;gap:2px;padding:0 8px 0 14px;border-block:2px solid transparent;margin-block:-1px}
 #layers li{cursor:grab}
 li.sel{background:var(--ink);color:var(--panel)}
 li.off .pick{opacity:.45}
-li.up{border-top-color:var(--focus)}li.down{border-bottom-color:var(--focus)}
+#layers.sorting{cursor:grabbing}#layers.sorting *{pointer-events:none}
+#layers.sorting li{transition:transform .16s ease}
+#layers .lifted{position:relative;z-index:2;background:var(--panel);border-radius:7px;box-shadow:0 0 0 1px var(--line),0 7px 18px #0004}
+#layers .lifted.sel{background:var(--ink)}
+#layers.sorting .lifted{transition:box-shadow .16s}
+#layers.sorting .lifted.settling{transition:transform .16s ease,box-shadow .16s;box-shadow:0 0 0 1px var(--line)}
+@media(prefers-reduced-motion:reduce){#layers.sorting li{transition:none!important}}
 .pick{flex:1;display:flex;align-items:center;gap:10px;border:0;padding:0;text-align:left;min-height:38px;overflow:hidden}
 #layers .pick{cursor:inherit}
 .pick:hover,.sel button:hover{background:none}

@@ -355,14 +355,15 @@
       $('shapes').querySelectorAll('button').forEach(b => { b.hidden = b.dataset.s === 'strip' && !cutting || m?.shape === 'full'; b.disabled = !!m && b.dataset.s !== shape && [m.shape, b.dataset.s].some(v => v === 'outline' || v === 'strip'); });
       $('banner').hidden = !sel; $('banner').firstElementChild.textContent = sel ? `Editing ${nameOf(t || m)}. ${m?.shape === 'full' ? '' : 'Drag on the canvas to move it.'}` : '';
 
-      const focus = document.activeElement?.closest?.('li')?.dataset.id;
+      if (row?.moving) { fillSlots(); values(); return; } // the list is filled again when the row in the hand has settled
+      const focus = document.activeElement?.closest?.('li')?.dataset.id, scrolled = $('layers').scrollTop;
       const on = walk(s.items).on;
       $('nolayers').hidden = s.items.length > 0; $('peelall').hidden = on.length < 2;
       $('layers').replaceChildren(...s.items.toReversed().map(q => { // newest on top
         const li = document.createElement('li'), name = nameOf(q), isPeel = q.kind === 'peel', dot = document.createElement('i'), n = document.createElement('span');
         const p = button('pick', '', () => { if (!isPeel) select(sel === q.id ? null : q.id); }); n.textContent = name; p.title = name;
         dot.className = q.kind === 'balloon' ? 'blob' : q.kind === 'brush' ? 'chip brush blob' : `chip ${q.kind}`; dot.style.background = q.colour || MATERIAL[q.kind] || 'none'; p.append(dot, n); if (!isPeel) press(p, sel === q.id); p.style.background = 'none'; p.style.color = 'inherit';
-        li.dataset.id = q.id; li.draggable = true; li.className = `${q.kind} ${sel === q.id ? 'sel' : ''} ${q.hidden ? 'off' : ''}`; li.append(p);
+        li.dataset.id = q.id; li.className = `${q.kind} ${sel === q.id ? 'sel' : ''} ${q.hidden ? 'off' : ''}`; li.append(p);
         const peeled = isMask(q) && !q.hidden && s.items.some(o => o.kind === 'peel' && o.of.includes(q.id));
         if (on.some(m => m.id === q.id)) { const b = button('peelone', 'Peel off', () => peel([q.id])); b.title = `Peel off ${name} and show the clean canvas under it`; li.append(b); }
         else if (peeled || isPeel) { const b = button('peelone', 'Put back', () => putBack(isPeel ? q.of : [q.id])); b.title = `Put back ${isPeel ? q.of.map(id => nameOf(s.items.find(o => o.id === id))).join(', ') : name}`; li.append(b); }
@@ -370,22 +371,49 @@
         if (!isPeel) li.append(button('icon', `Delete ${name}`, () => remove(q.id), ICON.bin));
         return li;
       }));
-      fillSlots();
+      $('layers').scrollTop = scrolled; fillSlots();
       if (focus) $('layers').querySelector(`[data-id="${focus}"] .pick`)?.focus();
       values();
     }
 
-    // Drag a layer to a new place in the list
-    let carried = null; const list = $('layers'), clearMarks = () => list.querySelectorAll('.up,.down').forEach(l => l.classList.remove('up', 'down'));
-    const dropSpot = e => { const li = e.target.closest?.('li'); if (!li) return null; const b = li.getBoundingClientRect(); return { li, above: e.clientY < b.top + b.height / 2 }; };
-    list.addEventListener('dragstart', e => { carried = e.target.closest('li')?.dataset.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', carried); });
-    list.addEventListener('dragover', e => { const d = carried && dropSpot(e); if (!d) return; e.preventDefault(); clearMarks(); d.li.classList.add(d.above ? 'up' : 'down'); });
-    list.addEventListener('drop', e => {
-      const d = carried && dropSpot(e); if (!d) return; e.preventDefault(); clearMarks();
-      const rest = H.now.items.filter(t => t.id !== carried), i = rest.findIndex(t => t.id === d.li.dataset.id);
-      if (i >= 0) moveLayer(carried, d.above ? i + 1 : i); carried = null; // the list shows the top layer first
+    // Drag a layer to a new place in the list: the row follows the mouse, the others slide aside
+    // to show where it will land, and the painting changes once, when the row has settled.
+    const list = $('layers'), SETTLE = calm ? 0 : 170; let row = null, wasDrag = false;
+    list.addEventListener('pointerdown', e => {
+      wasDrag = false; const li = e.target.closest('li'); if (e.button || row || !li || e.target.closest('.icon,.peelone')) return;
+      row = { li, y: e.clientY, at: e.clientY, pointer: e.pointerId };
     });
-    list.addEventListener('dragend', () => { carried = null; clearMarks(); });
+    function lift() {
+      const all = [...list.children], tops = all.map(l => l.offsetTop), from = all.indexOf(row.li);
+      Object.assign(row, { moving: true, all, tops, from, to: from, height: row.li.offsetHeight, scroll: list.scrollTop, end: list.scrollHeight });
+      row.step = all.length > 1 ? (tops.at(-1) - tops[0]) / (all.length - 1) : row.height; // from one row to the next
+      wasDrag = true; list.setPointerCapture(row.pointer); list.classList.add('sorting'); row.li.classList.add('lifted'); requestAnimationFrame(follow);
+    }
+    function follow() { // every frame, because the list may scroll under a resting mouse
+      if (!row?.moving || row.done) return;
+      const b = list.getBoundingClientRect(), edge = 34, near = row.at < b.top + edge ? row.at - b.top - edge : row.at > b.bottom - edge ? row.at - b.bottom + edge : 0;
+      if (near) list.scrollTop = clamp(list.scrollTop + clamp(near / edge, -1, 1) * 9, 0, row.end - list.clientHeight); // near an edge: scroll
+      const top = row.tops[row.from], go = clamp(top + row.at - row.y + list.scrollTop - row.scroll, row.tops[0], row.tops.at(-1)) - top;
+      row.to = clamp(Math.round(row.from + go / row.step), 0, row.all.length - 1); row.li.style.transform = `translateY(${go}px)`;
+      row.all.forEach((l, i) => { if (l !== row.li) l.style.transform = i > row.from && i <= row.to ? `translateY(${-row.step}px)` : i < row.from && i >= row.to ? `translateY(${row.step}px)` : ''; });
+      requestAnimationFrame(follow);
+    }
+    function settle(keep) { // keep = false: back to where it came from
+      const r = row; if (!r?.moving) { row = null; return; } if (r.done) return;
+      r.done = true; if (!keep) { r.to = r.from; r.all.forEach(l => { if (l !== r.li) l.style.transform = ''; }); }
+      r.li.classList.add('settling'); r.li.style.transform = `translateY(${r.tops[r.to] - r.tops[r.from]}px)`;
+      setTimeout(() => {
+        row = null; list.classList.remove('sorting'); const id = r.li.dataset.id, below = r.all.filter(l => l !== r.li)[r.to]?.dataset.id; // the list shows the top layer first
+        const rest = H.now.items.filter(t => t.id !== id), i = below ? rest.findIndex(t => t.id === below) + 1 : 0, before = H.now;
+        if (r.to !== r.from) moveLayer(id, i); if (H.now === before) ui();
+      }, SETTLE);
+    }
+    list.addEventListener('pointermove', e => { if (!row || row.done) return; row.at = e.clientY; if (!row.moving && Math.abs(row.at - row.y) > 4) { if (e.buttons & 1) lift(); else row = null; } });
+    list.addEventListener('pointerup', () => settle(true)); list.addEventListener('pointercancel', () => settle(false)); addEventListener('blur', () => settle(false));
+    addEventListener('pointerup', () => { if (row && !row.moving) row = null; });
+    addEventListener('keydown', e => { if (row?.moving) { e.preventDefault(); e.stopPropagation(); if (e.key === 'Escape') settle(false); } }, true); // no other shortcuts while a row is in the hand
+    list.addEventListener('click', e => { if (wasDrag) { wasDrag = false; e.preventDefault(); e.stopPropagation(); } }, true); // letting go is not a click
+    list.addEventListener('dragstart', e => e.preventDefault());
 
     // Sliders and pickers: preview while dragging, one undo step when released
     const bindRange = (id, patch) => { $(id).oninput = e => { stopReplay(); tweak(patch(+e.target.value), true); values(); }; $(id).onchange = () => H.commit(); };
