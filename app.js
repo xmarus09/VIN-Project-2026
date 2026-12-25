@@ -17,30 +17,35 @@
   if (!R) { frame.hidden = $('hint').hidden = true; $('fail').hidden = false; }
   else {
     const view = makeView(frame), show = makeShow(R, $('gl'), { calm, play: (name, at, ...args) => play(name, ...args), onHit: (t, at) => jolts.push({ t, at }) }), P = show.P;
-    const next = { power: .6, size: .5, visc: .35, skin: .3, colour: COLOURS.Red, tapew: .06, shape: 'circle', inside: true }; // settings for the next throw or mask
+    const next = { power: .6, size: .5, visc: .35, skin: .3, colour: COLOURS.Red, tapew: .06, shape: 'circle', inside: true, cut: 'strip', cutw: .06 }; // settings for the next throw or mask
     let tool = 'throw', sel = null;       // sel = id of the selected layer or mask
     let drag = null, animateNew = false;
+    let picking = false;                  // the next click takes a colour from the painting
     let hover = null, entering = [], jolts = [];   // aim under the resting mouse; tape or stencil motions that start with the next change; hits that shake the canvas
     let dirty = true, repaint = true, S = 600, shownShape = 0, levelling = null;
 
     // ---------- state ----------
     const H = makeHistory(blank(), final => { dirty = true; show.replay = null; if (final) { ui(); saveSoon(); } else values(); });
-    const chosen = () => H.now.items.find(o => o.id === sel), layer = () => { const o = chosen(); return o?.kind === 'balloon' ? o : undefined; }, mask = () => { const o = chosen(); return o && isMask(o) ? o : undefined; };
-    const change = (id, patch) => ({ ...H.now, items: H.now.items.map(o => o.id === id ? { ...o, ...patch } : o) });
-    const append = o => { const n = H.now.count + 1; H.set({ ...H.now, count: n, items: [...H.now.items, { id: newId(), n, hidden: false, ...o }] }); };
+    const chosen = () => H.now.items.find(o => o.id === sel), layer = () => { const o = chosen(); return o?.kind === 'balloon' ? o : undefined; }, mask = () => { const o = chosen(); return o && (isMask(o) || o.kind === 'cut') ? o : undefined; }; // tape, stencil or cut
+    // Five decimals are finer than any pixel and keep project files readable
+    const neat = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'number' ? Math.round(v * 1e5) / 1e5 : k === 'g' ? v.map(q => Math.round(q * 1e5) / 1e5) : k === 'pts' ? v.map(p => p.map(q => Math.round(q * 1e4) / 1e4)) : v]));
+    const change = (id, patch) => ({ ...H.now, items: H.now.items.map(o => o.id === id ? { ...o, ...neat(patch) } : o) });
+    const append = o => { const n = H.now.count + 1; H.set({ ...H.now, count: n, items: [...H.now.items, { id: newId(), n, hidden: false, ...neat(o) }] }); };
     // Change the selected thing, or the settings for the next one.
     function tweak(patch, live) {
       if (chosen()) { const s = change(sel, patch); live ? H.preview(s) : H.set(s); } else { Object.assign(next, patch); ui(); }
+    }
+    function thumbnail() {
+      const c = document.createElement('canvas'), k = 320 / Math.max(R.width, R.height); c.width = R.width * k; c.height = R.height * k;
+      c.getContext('2d').drawImage($('gl'), 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', .8);
     }
     let saveTimer = 0;
     function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 500); }
     function saveNow() {
       clearTimeout(saveTimer); saveTimer = 0;
-      if (!H.now.items.length) return; // nothing worth keeping yet
+      if (!H.now.items.length && !H.now.colours.some(Boolean)) return; // nothing worth keeping yet
       if (show.active.length || show.replay) saveSoon();                 // save again later for a finished thumbnail
-      const c = document.createElement('canvas'), k = 320 / Math.max(R.width, R.height); c.width = R.width * k; c.height = R.height * k;
-      c.getContext('2d').drawImage($('gl'), 0, 0, c.width, c.height);
-      if (!shelf.save(H.now, c.toDataURL('image/jpeg', .8)) && !saveNow.told) { saveNow.told = true; note('This browser is not keeping paintings. Use “Save file” to keep your work.'); }
+      if (!shelf.save(H.now, thumbnail()) && !saveNow.told) { saveNow.told = true; note('This browser is not keeping paintings. Use “Save file” to keep your work.'); }
     }
     let noteTimer = 0;
     function note(text) { $('note').textContent = text; $('note').classList.add('on'); clearTimeout(noteTimer); noteTimer = setTimeout(() => $('note').classList.remove('on'), 4500); }
@@ -99,7 +104,7 @@
       ink.setTransform(1, 0, 0, 1, 0, 0); ink.clearRect(0, 0, over.width, over.height); ink.translate(PAD * k, PAD * k);
       ink.save(); ink.beginPath(); ink.rect(0, 0, A * k, k); ink.clip();
       const m = mask(); // masks on the canvas are part of the picture; only drafts, peeled ones and outlines are drawn here
-      if (m) sticker(m, k, A, !show.onNow.includes(m));
+      if (m) sticker(m, k, A, isMask(m) && !show.onNow.some(o => o.id === m.id));
       if (drag?.draft) sticker(drag.draft, k, A, true);
       ink.restore();
       ink.save(); ink.scale(k, k); show.effects(ink, now, view.eye, facing());
@@ -115,6 +120,11 @@
     }
     function ring(t, k, A, shift) { ink.lineDashOffset = shift; ink.beginPath(); ink.arc((t.x + A / 2) * k, t.y * k, k * lerp(.05, .11, t.size), 0, 7); ink.stroke(); }
     function sticker(m, k, A, filled) {
+      if (m.kind === 'cut') { // a dashed line, like on paper to be cut
+        maskPath(ink, m, k, A); if (!m.id) { ink.fillStyle = '#0003'; ink.fill(); }
+        for (const [col, w] of [['#fff', .007], ['#1d1a17', .0035]]) { ink.lineWidth = k * w / view.near; ink.strokeStyle = col; ink.setLineDash(col === '#fff' ? [] : [k * .014 / view.near, k * .009 / view.near]); ink.stroke(); }
+        ink.setLineDash([]); return;
+      }
       if (filled) { ink.globalAlpha = m.id ? .35 : .92; ink.fillStyle = MATERIAL[m.kind]; coverMask(ink, m, k, A); ink.globalAlpha = 1; }
       maskPath(ink, m, k, A); ink.lineWidth = m.id === sel ? k * .006 : k * .002; ink.strokeStyle = m.id === sel ? '#1d1a17' : '#0004'; ink.stroke();
     }
@@ -162,6 +172,7 @@
       if (e.target.closest('button,#banner') || drag) return;
       if (e.button === 1 || e.button === 0 && space) { e.preventDefault(); drag = { kind: 'pan', button: e.button, sx: e.clientX, sy: e.clientY }; stage.setPointerCapture(e.pointerId); return; }
       if (document.activeElement !== document.body) document.activeElement.blur();
+      if (picking && e.button === 0) { const c = colourUnder(e); if (c) { setPicking(false); tweak({ colour: c }); } return; }
       if (e.button === 2) {
         const t = e.timeStamp / 1000; levelling = null; // when the button went down, even if the page is busy
         if (t - lastRight < .45) { lastRight = 0; straighten(); return; }
@@ -177,7 +188,7 @@
       stage.setPointerCapture(e.pointerId);
     });
     stage.addEventListener('pointermove', e => {
-      if (!drag) { hover = null; if (tool === 'throw' && !sel && !e.target.closest('button,#banner')) { const [x, y] = at(e); if (Math.abs(x) <= aspectOf(H.now.canvas) / 2 && y >= 0 && y <= 1) hover = { x, y, at: seconds() }; } if (!hover) repaint = true; return; }
+      if (!drag) { hover = null; if (picking) loupe(e); else if (tool === 'throw' && !sel && !e.target.closest('button,#banner')) { const [x, y] = at(e); if (Math.abs(x) <= aspectOf(H.now.canvas) / 2 && y >= 0 && y <= 1) hover = { x, y, at: seconds() }; } if (!hover) repaint = true; return; }
       if (drag.kind === 'pan') { view.pan(e.clientX - drag.sx, e.clientY - drag.sy); drag.sx = e.clientX; drag.sy = e.clientY; return; }
       if (drag.kind === 'turn') {
         const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
@@ -190,13 +201,14 @@
       if (drag.kind === 'move') {
         const dx = x - drag.x, dy = y - drag.y, t = layer(), m = mask(); drag.x = x; drag.y = y;
         if (t) tweak({ x: t.x + dx, y: t.y + dy }, true);
-        else if (m) tweak(m.kind === 'tape' ? { x1: m.x1 + dx, y1: m.y1 + dy, x2: m.x2 + dx, y2: m.y2 + dy } : { x: m.x + dx, y: m.y + dy }, true);
+        else if (m && m.shape !== 'full') tweak('x1' in m ? { x1: m.x1 + dx, y1: m.y1 + dy, x2: m.x2 + dx, y2: m.y2 + dy } : { x: m.x + dx, y: m.y + dy }, true);
         return;
       }
       const moved = Math.hypot(x - drag.x, y - drag.y); if (drag.kind === 'tape') play('unroll', moved);
       drag.x = x; drag.y = y; drag.px = (e.clientX - drag.sx) / S; drag.py = (e.clientY - drag.sy) / S; // pull in screen space
       if (drag.kind === 'throw' && Math.hypot(drag.px, drag.py) >= .02) play('stretch', pullOf(drag), moved);
-      if (drag.kind === 'stencil' && next.shape === 'outline') { const q = drag.pts.at(-1); if (Math.hypot(x - q[0], y - q[1]) > .008 && drag.pts.length < 600) drag.pts.push([x, y]); }
+      if (shapeFor(drag.kind) === 'outline') { const q = drag.pts.at(-1); if (Math.hypot(x - q[0], y - q[1]) > .008 && drag.pts.length < 600) drag.pts.push([x, y]); }
+      drag.even = e.shiftKey; // as wide as high
       if (drag.kind !== 'throw') drag.draft = draft(drag);
     });
     stage.addEventListener('pointerup', e => {
@@ -204,7 +216,8 @@
       const d = drag; drag = null; hover = null; repaint = true;
       if (d.kind === 'move') H.commit();
       else if (d.kind === 'throw') toss(d);
-      else if (d.kind !== 'turn' && d.kind !== 'pan') { const m = draft(d); if (m) { append(m); play('stick', show.panOf(m)); if (!calm) entering = [{ kind: 'drop', m: H.now.items.at(-1), at: seconds(), dur: .18, height: .05 }]; } }
+      else if (d.kind === 'cut') { const m = draft(d); if (m) makeCut(m); }
+      else if (d.kind !== 'turn' && d.kind !== 'pan') { const m = draft(d); if (m) place(m); }
     });
     // Zoom: the wheel looks closer at the point under the mouse. Only the view changes, never the painting.
     let space = false;
@@ -217,7 +230,7 @@
     $('zoomin').onclick = () => zoom(view.near * 1.4); $('zoomout').onclick = () => zoom(view.near / 1.4); $('zoomed').onclick = () => zoom(1);
     const hold = v => { space = v; stage.classList.toggle('grab', v); };
     addEventListener('keyup', e => { if (e.key === ' ') hold(false); }); addEventListener('blur', () => hold(false));
-    stage.addEventListener('pointerleave', () => { if (hover) { hover = null; repaint = true; } });
+    stage.addEventListener('pointerleave', () => { $('loupe').hidden = true; if (hover) { hover = null; repaint = true; } });
     stage.addEventListener('pointercancel', () => { H.commit(); drag = null; repaint = true; });
 
     function toss(d) {
@@ -225,11 +238,27 @@
       append({ kind: 'balloon', x: d.x0, y: d.y0, ...throwOf(d), size: next.size, visc: next.visc, skin: next.skin, colour: next.colour,
         g: view.gravity, seed: Math.random() * 2 ** 31 | 0 });
     }
-    function draft(d) { // the tape or stencil being placed
+    const shapeFor = kind => kind === 'stencil' ? next.shape : kind === 'cut' ? next.cut : null;
+    function place(m) { append(m); play('stick', show.panOf(m)); if (!calm) entering = [{ kind: 'drop', m: H.now.items.at(-1), at: seconds(), dur: .18, height: .05 }]; }
+    function makeCut(m) {
+      const on = walk(H.now.items).on; if (!on.length) { note('There is nothing to cut yet. Stick some tape or a stencil on the canvas first.'); return; }
+      const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }), A = aspectOf(H.now.canvas), h = 240; c.width = h * A; c.height = h; // does it touch any tape or stencil?
+      for (const q of on) coverMask(g, q, h, A); g.globalCompositeOperation = 'destination-in'; coverMask(g, m, h, A);
+      if (!g.getImageData(0, 0, c.width, h).data.some((v, i) => i % 4 === 3 && v > 60)) { note('There is no tape or stencil under this cut.'); return; }
+      show.snip(m, on, entering, seconds()); append(m);
+    }
+    function draft(d) { // the tape, stencil or cut being drawn
       const l = Math.hypot(d.x - d.x0, d.y - d.y0);
       if (d.kind === 'tape') return l < .02 ? null : { kind: 'tape', x1: d.x0, y1: d.y0, x2: d.x, y2: d.y, w: next.tapew };
-      const base = { kind: 'stencil', shape: next.shape, inside: next.inside };
-      if (next.shape !== 'outline') return { ...base, x: d.x0, y: d.y0, r: l < .02 ? .22 : l, rot: l < .02 ? 0 : Math.atan2(d.y - d.y0, d.x - d.x0) + Math.PI / 2 };
+      if (d.kind === 'cut' && next.cut === 'strip') return l < .02 ? null : { kind: 'cut', shape: 'strip', x1: d.x0, y1: d.y0, x2: d.x, y2: d.y, w: next.cutw };
+      const shape = shapeFor(d.kind), base = d.kind === 'cut' ? { kind: 'cut', shape } : { kind: 'stencil', shape, inside: next.inside };
+      if (shape !== 'outline') { // from one corner of the shape's box to the opposite one; a click places a ready size
+        let w = Math.abs(d.x - d.x0), h = Math.abs(d.y - d.y0);
+        if (l < .02) return { ...base, x: d.x0, y: d.y0, r: .2, sx: 1, sy: 1, rot: 0 };
+        if (d.even) w = h = Math.max(w, h);
+        w = Math.max(w, .01); h = Math.max(h, .01); const r = Math.max(w, h) / 2;
+        return { ...base, x: d.x0 + (d.x < d.x0 ? -w : w) / 2, y: d.y0 + (d.y < d.y0 ? -h : h) / 2, r, sx: w / 2 / r, sy: h / 2 / r, rot: 0 };
+      }
       if (d.pts.length < 8) return null;
       const xs = d.pts.map(q => q[0]), ys = d.pts.map(q => q[1]), mid = v => (Math.min(...v) + Math.max(...v)) / 2, x = mid(xs), y = mid(ys);
       const r = Math.max(.02, ...d.pts.map(q => Math.hypot(q[0] - x, q[1] - y)));
@@ -238,7 +267,7 @@
     function straighten() { levelling = { at: seconds(), go: view.reset() }; }
 
     // ---------- panels ----------
-    function select(id) { H.commit(); if (id) stopReplay(); sel = id; repaint = true; ui(); }
+    function select(id) { setPicking(false); H.commit(); if (id) stopReplay(); sel = id; repaint = true; ui(); }
     function remove(id) { if (sel === id) sel = null; H.set({ ...H.now, items: without(H.now.items, id) }); }
     function peel(ids) { if (ids.includes(sel)) sel = null; stopReplay(); show.lift(walk(H.now.items).on.filter(m => ids.includes(m.id)), entering, seconds()); H.set({ ...H.now, items: [...H.now.items, { id: newId(), kind: 'peel', of: ids }] }); }
     function putBack(ids) { H.set({ ...H.now, items: ids.reduce(unpeel, H.now.items) }); }
@@ -247,7 +276,7 @@
       if (H.now.items[i] !== t) H.set({ ...H.now, items: [...rest.slice(0, i), t, ...rest.slice(i)] });
     }
     const button = (cls, label, act, html) => { const b = document.createElement('button'); b.className = cls; b.type = 'button'; if (html) { b.innerHTML = html; b.setAttribute('aria-label', label); b.title = label; } else b.textContent = label; b.onclick = act; return b; };
-    const nameOf = o => o.kind === 'peel' ? `Peeled off ${o.of.map(id => nameOf(H.now.items.find(q => q.id === id))).join(', ')}` : o.kind === 'tape' ? `Tape ${o.n}` : o.kind === 'stencil' ? `${o.shape[0].toUpperCase() + o.shape.slice(1)} ${o.n}` : `Balloon ${o.n}`;
+    const nameOf = o => o.kind === 'peel' ? `Peeled off ${o.of.map(id => nameOf(H.now.items.find(q => q.id === id))).join(', ')}` : o.kind === 'tape' ? `Tape ${o.n}` : o.kind === 'cut' ? `Cut ${o.n}` : o.shape === 'full' ? `Full stencil ${o.n}` : o.kind === 'stencil' ? `${o.shape[0].toUpperCase() + o.shape.slice(1)} ${o.n}` : `Balloon ${o.n}`;
     const press = (el, on) => el.setAttribute('aria-pressed', !!on);
     const slider = (id, v, text = v) => { const i = $(id); if (+i.value !== v) i.value = v; i.parentElement.querySelector('output').textContent = text; };
 
@@ -261,29 +290,32 @@
     }
 
     function values() { // everything that shows the settings of the selection, or of the next throw
-      const m = mask(), t = layer() || next, w = m || next;
+      const m = mask(), t = layer() || next, cutting = m ? m.kind === 'cut' : tool === 'cut', shape = m ? m.shape : cutting ? next.cut : next.shape;
       for (const k of KEYS) slider(k, Math.round(t[k] * 100));
-      $('colours').querySelectorAll('button').forEach(b => press(b, b.dataset.c === t.colour)); $('custom').value = t.colour;
+      $('colours').querySelectorAll('button').forEach(b => press(b, b.dataset.c === t.colour)); $('slots').querySelectorAll('.slot').forEach(b => press(b, b.dataset.c === t.colour)); $('custom').value = t.colour;
       preview(t);
       slider('tapew', Math.round((m?.kind === 'tape' ? m.w : next.tapew) * 100));
-      if (m?.kind === 'stencil') { slider('sr', Math.round(m.r * 100)); const a = Math.round(Math.atan2(Math.sin(m.rot), Math.cos(m.rot)) * 180 / Math.PI); slider('srot', a, a + '°'); }
-      $('shapes').querySelectorAll('button').forEach(b => press(b, b.dataset.s === w.shape));
-      $('sides').querySelectorAll('button').forEach(b => press(b, !!b.dataset.inside === !!w.inside));
+      slider('cutw', Math.round((m?.shape === 'strip' ? m.w : next.cutw) * 100));
+      if (m && 'r' in m) { slider('sr', Math.round(m.r * 100)); const a = Math.round(Math.atan2(Math.sin(m.rot), Math.cos(m.rot)) * 180 / Math.PI); slider('srot', a, a + '°'); }
+      $('shapes').querySelectorAll('button').forEach(b => press(b, b.dataset.s === shape));
+      $('sides').querySelectorAll('button').forEach(b => press(b, !!b.dataset.inside === !!(m || next).inside));
       const dot = layer() && $('layers').querySelector('.sel .blob'); if (dot) dot.style.background = t.colour;
     }
     function ui() {
       const s = H.now; if (sel && !chosen()) sel = null;
-      const t = layer(), m = mask(), pane = t ? 'throw' : m ? m.kind : tool;
+      const t = layer(), m = mask(), kind = t ? 'throw' : m ? m.kind : tool, cutting = kind === 'cut', pane = cutting ? 'stencil' : kind, shape = m ? m.shape : cutting ? next.cut : next.shape; // cuts share the stencil panel
       if (document.activeElement !== $('name')) $('name').value = s.name;
       $('undo').disabled = !H.canUndo; $('redo').disabled = !H.canRedo; $('replay').disabled = !s.items.some(q => q.kind === 'balloon' && !q.hidden);
       $('replay').textContent = show.replay ? 'Stop' : 'Replay';
       $('format').value = s.canvas.format; $('custombox').hidden = s.canvas.format !== 'custom'; $('cw').value = s.canvas.w ?? ''; $('ch').value = s.canvas.h ?? ''; $('bg').value = s.canvas.bg;
       for (const k of ['throw', 'tape', 'stencil']) $('p-' + k).hidden = pane !== k;
       document.querySelectorAll('#tools button').forEach(b => press(b, !sel && b.dataset.tool === tool));
-      $('again').hidden = !t; $('stencilsliders').hidden = !m; $('stenciltip').hidden = !!m;
-      $('stenciltip').textContent = next.shape === 'outline' ? 'Draw a closed outline on the canvas.' : 'Drag from the centre outwards to place a stencil.';
-      $('shapes').querySelectorAll('button').forEach(b => b.disabled = !!m && (m.shape === 'outline' || b.dataset.s === 'outline'));
-      $('banner').hidden = !sel; $('banner').firstElementChild.textContent = sel ? `Editing ${nameOf(t || m)}. Drag on the canvas to move it.` : '';
+      $('again').hidden = !t; $('stencilsliders').hidden = !(m && 'r' in m) || shape === 'full'; $('cutslider').hidden = !(cutting && shape === 'strip'); $('sides').hidden = cutting || shape === 'full'; $('full').hidden = cutting || !!m; $('stenciltip').hidden = !!m && shape !== 'full';
+      const how = shape === 'strip' ? 'Drag across' : shape === 'outline' ? 'Draw a closed outline on' : 'Drag from one corner to the opposite one on';
+      $('stenciltip').textContent = shape === 'full' ? 'This stencil covers the whole canvas. Use Cut to make holes in it.' : cutting ? `${how} tape or a stencil to cut a hole. Paint thrown later gets through it.`
+        : shape === 'outline' ? 'Draw a closed outline on the canvas.' : 'Drag from one corner to the opposite one. Hold Shift to make it as wide as it is high.';
+      $('shapes').querySelectorAll('button').forEach(b => { b.hidden = b.dataset.s === 'strip' && !cutting || m?.shape === 'full'; b.disabled = !!m && b.dataset.s !== shape && [m.shape, b.dataset.s].some(v => v === 'outline' || v === 'strip'); });
+      $('banner').hidden = !sel; $('banner').firstElementChild.textContent = sel ? `Editing ${nameOf(t || m)}. ${m?.shape === 'full' ? '' : 'Drag on the canvas to move it.'}` : '';
 
       const focus = document.activeElement?.closest?.('li')?.dataset.id;
       const on = walk(s.items).on;
@@ -294,12 +326,13 @@
         dot.className = q.kind === 'balloon' ? 'blob' : `chip ${q.kind}`; dot.style.background = q.colour || MATERIAL[q.kind] || 'none'; p.append(dot, n); if (!isPeel) press(p, sel === q.id); p.style.background = 'none'; p.style.color = 'inherit';
         li.dataset.id = q.id; li.draggable = true; li.className = `${q.kind} ${sel === q.id ? 'sel' : ''} ${q.hidden ? 'off' : ''}`; li.append(p);
         const peeled = isMask(q) && !q.hidden && s.items.some(o => o.kind === 'peel' && o.of.includes(q.id));
-        if (on.includes(q)) { const b = button('peelone', 'Peel off', () => peel([q.id])); b.title = `Peel off ${name}: the canvas under it stays clean`; li.append(b); }
+        if (on.some(m => m.id === q.id)) { const b = button('peelone', 'Peel off', () => peel([q.id])); b.title = `Peel off ${name}: the canvas under it stays clean`; li.append(b); }
         else if (peeled || isPeel) { const b = button('peelone', 'Put back', () => putBack(isPeel ? q.of : [q.id])); b.title = `Put back ${isPeel ? q.of.map(id => nameOf(s.items.find(o => o.id === id))).join(', ') : name}, as if never peeled off`; li.append(b); }
         if (!isPeel) li.append(button('icon', q.hidden ? `Show ${name}` : `Hide ${name}`, () => H.set(change(q.id, { hidden: !q.hidden })), q.hidden ? ICON.shut : ICON.eye));
         if (!isPeel) li.append(button('icon', `Delete ${name}`, () => remove(q.id), ICON.bin));
         return li;
       }));
+      fillSlots();
       if (focus) $('layers').querySelector(`[data-id="${focus}"] .pick`)?.focus();
       values();
     }
@@ -320,15 +353,43 @@
     const bindRange = (id, patch) => { $(id).oninput = e => { stopReplay(); tweak(patch(+e.target.value), true); values(); }; $(id).onchange = () => H.commit(); };
     KEYS.forEach(k => bindRange(k, v => ({ [k]: v / 100 })));
     bindRange('tapew', v => mask() ? { w: v / 100 } : { tapew: v / 100 });
+    bindRange('cutw', v => mask() ? { w: v / 100 } : { cutw: v / 100 });
     bindRange('sr', v => ({ r: v / 100 })); bindRange('srot', v => ({ rot: v * Math.PI / 180 }));
     for (const [name, c] of Object.entries(COLOURS)) { const b = button('', name, () => tweak({ colour: c }), '<i class="blob"></i>'); b.dataset.c = c; b.firstChild.style.background = c; $('colours').append(b); }
     $('custom').oninput = e => { tweak({ colour: e.target.value }, true); values(); }; $('custom').onchange = () => H.commit();
+    // Your own colours: six places that belong to this painting
+    const current = () => (layer() || next).colour;
+    function setSlot(i, c) { H.set({ ...H.now, colours: H.now.colours.map((v, k) => k === i ? c : v) }); $('slots').children[i].firstChild.focus({ focusVisible: false }); }
+    let shownSlots = null;
+    function fillSlots() {
+      if (shownSlots === H.now.colours) return; shownSlots = H.now.colours;
+      $('slots').replaceChildren(...shownSlots.map((c, i) => {
+        const box = document.createElement('span'), b = button(c ? 'slot' : 'slot empty', c ? `Use your colour ${c}` : 'Save the current colour here', () => c ? tweak({ colour: c }) : setSlot(i, current()), c ? '<i></i>' : '+');
+        box.append(b); if (!c) return box;
+        b.dataset.c = c; b.firstChild.style.background = c; b.title += '. Right-click puts the current colour here instead'; b.oncontextmenu = e => { e.preventDefault(); setSlot(i, current()); };
+        box.append(button('unslot', `Clear your colour ${c}`, () => setSlot(i, null), '×')); return box;
+      }));
+    }
+
+    // Colour picker: takes the colour of the paint under the mouse
+    function setPicking(v) { if (v) stopReplay(); picking = v; hover = null; repaint = true; press($('pick'), v); stage.classList.toggle('picking', v); $('loupe').hidden = true; }
+    function colourUnder(e) {
+      const [x, y] = at(e); if (Math.abs(x) > aspectOf(H.now.canvas) / 2 || y < 0 || y > 1) return null;
+      return show.colourAt(x, y, [...H.now.items.filter(o => o.colour).map(o => o.colour), ...Object.values(MATERIAL), H.now.canvas.bg]);
+    }
+    function loupe(e) {
+      const c = colourUnder(e), b = stage.getBoundingClientRect(), l = $('loupe'); l.hidden = !c; if (!c) return;
+      l.style.background = c; l.style.left = e.clientX - b.left + 'px'; l.style.top = e.clientY - b.top + 'px';
+    }
+    $('pick').onclick = () => setPicking(!picking);
     $('again').onclick = () => tweak({ seed: Math.random() * 2 ** 31 | 0 });
-    for (const s of SHAPES) {
-      const b = button('', s === 'outline' ? 'Draw your own' : s[0].toUpperCase() + s.slice(1), () => tweak({ shape: s }), s === 'outline' ? null : '<canvas width="48" height="48"></canvas>'); b.dataset.s = s;
-      if (s !== 'outline') { const c = b.firstChild.getContext('2d'); const draw = () => { c.clearRect(0, 0, 48, 48); c.fillStyle = getComputedStyle(b).color; maskPath(c, { shape: s, x: 0, y: .5, r: .43, rot: 0 }, 48, 1); c.fill(); }; new MutationObserver(draw).observe(b, { attributes: true }); requestAnimationFrame(draw); }
+    for (const s of ['strip', ...SHAPES]) {
+      const words = { outline: 'Draw your own', strip: 'Strip' }[s];
+      const b = button('', words ?? s[0].toUpperCase() + s.slice(1), () => tweak(!mask() && tool === 'cut' ? { cut: s } : { shape: s }), words ? null : '<canvas width="48" height="48"></canvas>'); b.dataset.s = s;
+      if (!words) { const c = b.firstChild.getContext('2d'); const draw = () => { c.clearRect(0, 0, 48, 48); c.fillStyle = getComputedStyle(b).color; maskPath(c, { shape: s, x: 0, y: .5, r: .43, rot: 0 }, 48, 1); c.fill(); }; new MutationObserver(draw).observe(b, { attributes: true }); requestAnimationFrame(draw); }
       $('shapes').append(b);
     }
+    $('full').onclick = () => { place({ kind: 'stencil', ...FULL }); note('The whole canvas is covered. Use Cut to make holes in it.'); };
     $('sides').onclick = e => { const b = e.target.closest('button'); if (b) tweak({ inside: !!b.dataset.inside }); };
     const useTool = t => { tool = t; select(null); };
     $('tools').onclick = e => { const b = e.target.closest('button'); if (b) useTool(b.dataset.tool); };
@@ -358,11 +419,17 @@
     $('done').onclick = () => select(null); $('straight').onclick = straighten;
 
     // ---------- files ----------
+    // A painting in progress is kept under Open before another one takes its place
     const load = p => { sel = null; if (saveTimer) saveNow(); H.load(p); view.reset()(1); zoom(1); $('straight').hidden = true; };
     const fileName = ext => (H.now.name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim() || 'painting') + ext;
     async function deliver(name, blob) { try { await giveFile(name, blob); note(`${name} is ready.`); } catch (e) { note(e?.message || 'The file was not saved.'); } }
-    $('new').onclick = () => { load({ ...blank(), canvas: { ...H.now.canvas } }); note('New canvas. Your last painting is under Open.'); };
-    $('save').onclick = () => deliver(fileName('.json'), new Blob([JSON.stringify(H.now)], { type: 'application/json' }));
+    let warned = 0; // where the browser keeps nothing, ask for a second click before a painting is lost
+    const mayLeave = () => {
+      if (!H.now.items.length || shelf.save(H.now, thumbnail()) || seconds() - warned < 8) return true;
+      warned = seconds(); note('This browser is not keeping paintings, so this one would be lost. Save a file first, or click again to go on.'); return false;
+    };
+    $('new').onclick = () => { if (!mayLeave()) return; load({ ...blank(), canvas: { ...H.now.canvas } }); note('New canvas. Your last painting is under Open.'); };
+    $('save').onclick = () => deliver(fileName('.json'), new Blob([writeProject(H.now)], { type: 'application/json' }));
     let making = null; // stops the video being made
     const exportKind = kind => {
       const film = kind === 'video'; $('kinds').querySelectorAll('button').forEach(b => press(b, b.dataset.kind === kind));
@@ -397,6 +464,15 @@
       }));
       if (!items.length) $('shelf').textContent = 'No paintings kept yet.';
     }
+    $('examples').replaceChildren(...EXAMPLES.map(({ thumb, project }) => {
+      const a = document.createElement('article'), im = new Image(), n = document.createElement('b'); im.alt = ''; im.src = thumb; n.textContent = project.name;
+      const c = button('card', '', () => {
+        if (!mayLeave()) { $('d-open').close(); return; }
+        load({ ...readProject(project), id: newId() }); clearTimeout(saveTimer); saveTimer = 0; // the copy is kept once it is changed
+        $('d-open').close(); note(`Opened a copy of ${project.name}. Change it as you like.`);
+      });
+      c.append(im, n); a.append(c); return a;
+    }));
     $('open').onclick = () => { if (saveTimer) saveNow(); fillShelf(); $('d-open').showModal(); };
     $('file').onclick = () => $('filein').click();
     $('filein').onchange = async e => {
@@ -422,12 +498,13 @@
       if (typing) return;
       const li = e.target.closest?.('#layers li');
       if (e.altKey && li && /^arrow(up|down)$/.test(k)) { e.preventDefault(); const i = H.now.items.findIndex(t => t.id === li.dataset.id); moveLayer(li.dataset.id, i + (k === 'arrowup' ? 1 : -1)); }
-      else if (k === 'escape') { if (show.replay) stopReplay(); else if (drag && drag.kind !== 'move') { drag = null; repaint = true; } else select(null); }
+      else if (k === 'escape') { if (picking) setPicking(false); else if (show.replay) stopReplay(); else if (drag && drag.kind !== 'move') { drag = null; repaint = true; } else select(null); }
       else if ((k === 'delete' || k === 'backspace') && sel) remove(sel);
       else if (k === 'm') mute(!quiet);
+      else if (k === 'i') { if (!$('p-throw').hidden) setPicking(!picking); }
       else if (k === ' ' && !e.target.closest('button,input[type=color]')) { e.preventDefault(); hold(true); }
       else if (k === '+' || k === '=') $('zoomin').click(); else if (k === '-') $('zoomout').click(); else if (k === '0') zoom(1);
-      else if ('123'.includes(k)) useTool(['throw', 'tape', 'stencil'][k - 1]);
+      else if ('1234'.includes(k)) useTool(['throw', 'tape', 'stencil', 'cut'][k - 1]);
     });
     addEventListener('pagehide', () => { if (saveTimer) saveNow(); });
     $('gl').addEventListener('webglcontextlost', e => { e.preventDefault(); if (saveTimer) saveNow(); note('The graphics card was reset. Reloading your painting.'); setTimeout(() => location.reload(), 1200); });

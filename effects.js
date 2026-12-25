@@ -60,8 +60,8 @@ const Effects = {
   along(m, A) { // the direction a mask is peeled in, with where it starts and ends
     if (m.kind === 'tape') { const l = Math.hypot(m.x2 - m.x1, m.y2 - m.y1) || 1e-6, d = [(m.x2 - m.x1) / l, (m.y2 - m.y1) / l], s = (m.x1 + A / 2) * d[0] + m.y1 * d[1]; return { d, from: s - m.w * .1, to: s + l + m.w * .1 }; }
     const d = [-.8, .6]; // stencils from the upper right corner
-    if (m.inside) return { d, from: -.8 * A, to: .6 };
-    const s = (m.x + A / 2) * d[0] + m.y * d[1]; return { d, from: s - m.r * 1.15, to: s + m.r * 1.15 };
+    if (m.inside || m.shape === 'full') return { d, from: -.8 * A, to: .6 };
+    const s = (m.x + A / 2) * d[0] + m.y * d[1]; const far = m.r * (m.sx ? 1.42 : 1.15); return { d, from: s - far, to: s + far };
   },
   half(c, d, s, side) { // keep only one side of the line where a point's distance along d is s
     c.beginPath(); const x = d[0] * s, y = d[1] * s, n = [-d[1], d[0]], F = 9;
@@ -82,6 +82,12 @@ const Effects = {
       coverMask(c, m, 1, A); c.restore();
     }
     c.restore();
+  },
+  // A piece that was cut out falls off the canvas.
+  fall(c, m, picture, u, A) {
+    const x = (m.x ?? (m.x1 + m.x2) / 2) + A / 2, y = m.y ?? (m.y1 + m.y2) / 2;
+    c.save(); c.globalAlpha = Math.min(1, (1 - u) * 2.5); c.translate(x, y + .7 * u * u); c.rotate(.5 * u * (x > A / 2 ? 1 : -1)); c.translate(-x, -y);
+    c.shadowColor = '#0006'; c.shadowBlur = 14; c.shadowOffsetX = 6; c.shadowOffsetY = 9; c.drawImage(picture, 0, 0, A, 1); c.restore();
   },
   unroll(c, m, u, A) { // tape leaving its roll, in the replay
     const { d, from, to } = this.along(m, A), s = lerp(from, to, u);

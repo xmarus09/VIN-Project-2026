@@ -24,9 +24,20 @@ function makeShow(R, glCanvas, { calm = false, play = () => { }, onHit = () => {
       if (calm) return;
       for (const m of masks) {
         const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = Math.round(h * A); c.height = h;
-        coverMask(g, m, h, A); g.globalCompositeOperation = 'source-in'; g.drawImage(glCanvas, 0, 0, c.width, c.height);
+        coverMask(g, m, h, A);
+        g.globalCompositeOperation = 'destination-out'; for (const q of me.onNow.slice(me.onNow.findIndex(q => q.id === m.id) + 1)) coverMask(g, q, h, A); // hidden by sheets above it
+        g.globalCompositeOperation = 'source-in'; g.drawImage(glCanvas, 0, 0, c.width, c.height);
         into.push({ kind: 'peel', m, picture: c, at: now, dur: .55 });
       }
+    },
+
+    // The same for a piece that is cut out of these masks; it falls off
+    snip(cut, masks, into, now) {
+      play('snip', now, panOf(cut)); if (calm) return;
+      const h = Math.min(R.height, 1100), A = R.aspect, c = document.createElement('canvas'), g = c.getContext('2d'); c.width = Math.round(h * A); c.height = h;
+      for (const m of masks) coverMask(g, m, h, A);
+      g.globalCompositeOperation = 'destination-in'; coverMask(g, cut, h, A); g.globalCompositeOperation = 'source-in'; g.drawImage(glCanvas, 0, 0, c.width, c.height);
+      into.push({ kind: 'fall', m: cut, picture: c, at: now, dur: .6 });
     },
 
     // Replay: everything in the list happens again, on an empty canvas
@@ -39,12 +50,14 @@ function makeShow(R, glCanvas, { calm = false, play = () => { }, onHit = () => {
       const step = r.steps[r.i++];
       if (!step) { if (me.active.length || me.motions.length) return false; me.replay = null; return true; }
       if (step.e) { me.active.push({ e: step.e, at: now }); r.at = now + r.gap; return false; }
-      if (step.off) { me.lift(step.off, me.motions, now); r.on = r.on.filter(m => !step.off.includes(m)); }
+      r.on = step.on;
+      if (step.off) me.lift(step.off, me.motions, now);
+      else if (step.cut) me.snip(step.cut, step.before, me.motions, now);
       else {
-        const m = step.mask; r.on = [...r.on, m]; play('stick', now, panOf(m));
+        const m = step.mask; play('stick', now, panOf(m));
         if (!calm) me.motions.push({ kind: m.kind === 'tape' ? 'unroll' : 'drop', m, at: now, dur: .32, height: .25, alone: true });
       }
-      r.at = now + (calm ? 0 : Math.max(r.gap, step.off ? .5 : .36)); return false;
+      r.at = now + (calm ? 0 : Math.max(r.gap, step.mask ? .36 : .5)); return false;
     },
     tidy(now) { const n = me.motions.length; me.motions = me.motions.filter(o => now - o.at <= o.dur); return me.motions.length < n; }, // true if a motion just ended
 
@@ -59,9 +72,19 @@ function makeShow(R, glCanvas, { calm = false, play = () => { }, onHit = () => {
       P.animate(me.active);
       const now2 = me.onNow = on.filter(m => !me.motions.some(o => o.alone && o.m === m)); // `alone`: not yet part of the picture
       if (now2.length) { // the same bursts once more, on the tape and stencils they hit
-        top.sync(hitsOn(P.done, now2), now2, pin); top.animate(me.active.flatMap(a => hitsOn([a.e], now2).map(e => ({ e, time: a.time }))));
+        top.sync(sheetsOf(P.done, now2), ['#000000'], pin);
+        top.animate(me.active.map(a => ({ e: landed(a.e, now2, now2.filter(m => !a.e.m.some(q => q.id === m.id))), time: a.time })).filter(a => a.e));
       }
       R.present(light, eye, P.surface, now2.length ? top.surface : null, now2.length ? store.cover(now2) : null);
+    },
+    // The paint colour at a point of the canvas, or on the tape or stencil lying there. Mixing shifts
+    // a colour a little; if it is next to one from `known`, that exact colour is meant.
+    colourAt(x, y, known) {
+      const c = document.createElement('canvas').getContext('2d'), S = 1000, A = R.aspect;
+      const covered = me.onNow.some(m => covers(c, m, x, y, S, A));
+      const rgb = (covered ? top : P).surface.colourAt(x / A + .5, y), parts = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+      let best = null, off = 15; for (const hex of known) { const d = Math.max(...parts(hex).map((v, i) => Math.abs(v - rgb[i]))); if (d < off) { off = d; best = hex; } }
+      return best ?? '#' + rgb.map(v => v.toString(16).padStart(2, '0')).join('');
     },
     // Everything in the air, in canvas units. `face` = how a balloon flying straight in meets the canvas.
     effects(c, now, eye, face) {
@@ -69,6 +92,7 @@ function makeShow(R, glCanvas, { calm = false, play = () => { }, onHit = () => {
       for (const o of me.motions) {
         const u = clamp((now - o.at) / o.dur);
         if (o.kind === 'peel') { Effects.peel(c, o.m, o.picture, u, A); continue; }
+        if (o.kind === 'fall') { Effects.fall(c, o.m, o.picture, u, A); continue; }
         c.save(); c.beginPath(); c.rect(0, 0, A, 1); c.clip(); o.kind === 'unroll' ? Effects.unroll(c, o.m, u, A) : Effects.drop(c, o.m, u, A, o.height); c.restore();
       }
       for (const a of me.active) a.time > 0 ? Effects.splash(c, a.e.t, store.burst(a.e.t).b, a.time, eye, A) : Effects.flight(c, a.e.t, clamp((now - a.at) / FLY), eye, A, face);

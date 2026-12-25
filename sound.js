@@ -51,6 +51,7 @@ function makeSound(ctx) {
       for (let i = Math.round(24 * splash * thin); i > 0; i--) noise(at + .1 + .55 * Math.random() ** 1.5, rand(.012, .035), { from: rand(1300, 5200), q: 4, gain: level * rand(.08, .3), pan: pan + rand(-.6, .6) });
     },
     stick(pan = 0, at = ctx.currentTime) { noise(at, .06, { type: 'lowpass', from: 1500, to: 500, gain: 1.3, pan }); tone(at, .07, { from: 150, to: 80, gain: .9, pan }); },
+    snip(pan = 0, at = ctx.currentTime) { for (const [t, f] of [[0, 2600], [.09, 3400]]) { noise(at + t, .07, { from: f, to: f * 1.7, q: 2.5, gain: .55, attack: .02, pan }); noise(at + t + .055, .02, { type: 'highpass', from: 3500, gain: .5, pan }); } }, // two strokes of a blade
     peel(dur, pan = 0, at = ctx.currentTime) { // many tiny rips, getting brighter
       noise(at, dur, { from: 1100, to: 3200, q: 1, gain: .16, attack: dur * .6, pan });
       for (let t = 0; t < dur; t += rand(.008, .026)) noise(at + t, .014, { from: 1200 + 2600 * t / dur, q: 2, gain: rand(.1, .45), pan });

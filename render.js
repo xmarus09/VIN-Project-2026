@@ -72,7 +72,7 @@ function makeRenderer(canvas) {
     float paint(vec2 u){return mix(texture(base,u).a,texture(top,u).a,on(u));}
     float H(vec2 u){float a=paint(u),k=on(u);return a*.0075+k*.0016+weave(vec2(u.x*aspect,u.y))*.0011*exp(-a*2.2)*(1.-k*.85);}
     void main(){
-      float k=on(uv); vec4 low=texture(base,uv), up=texture(top,uv), c=mix(low,vec4(mix(low.rgb,up.rgb,mix(.9,1.,smoothstep(0.,.1,up.a))),up.a),k); vec2 e=px*1.;
+      float k=on(uv); vec4 low=texture(base,uv), up=texture(top,uv), c=mix(low,up,k); vec2 e=px*1.;
       vec3 n=normalize(vec3((H(uv-vec2(e.x,0))-H(uv+vec2(e.x,0)))/(2.*e.y),(H(uv-vec2(0,e.y))-H(uv+vec2(0,e.y)))/(2.*e.y),1.));
       vec3 h=normalize(L+V); // light and eye are given in canvas space, so the shine moves as the canvas turns
       float wetness=smoothstep(.02,.25,c.a), dif=max(dot(n,L),0.)/.707;
@@ -83,7 +83,12 @@ function makeRenderer(canvas) {
       col+=wetness*(pow(max(dot(n,h),0.),90.)*.35+win*.16);
       o=vec4(pow(clamp(col,0.,1.),vec3(1./2.2)),1);}`);
 
-  const fill = compile(FULL, `in vec2 uv; out vec4 o; uniform sampler2D src; void main(){o=vec4(pow(texture(src,uv).rgb,vec3(2.2)),0);}`);
+  // A sheet of tape or stencil laid over what is there, with a soft shadow on the sheets below it.
+  const sheet = compile(FULL, `in vec2 uv; out vec4 o; uniform sampler2D base,mask; uniform vec3 colour; uniform float aspect;
+    float at(float x,float y){return texture(mask,uv+vec2(x/aspect,y)).r;}
+    void main(){ vec4 b=texture(base,uv); float k=at(0.,0.);
+      float shade=(at(-.0012,.0016)+at(-.0025,.0034)+at(-.004,.0054))*.13, rim=max(max(at(.0011,0.),at(-.0011,0.)),max(at(0.,.0011),at(0.,-.0011)))*.16;
+      o=vec4(mix(b.rgb*(1.-shade-rim),colour,k),b.a*(1.-k));}`);
 
   let W = 0, H = 0, field; const surfaces = [];
   const smooth = () => { for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); };
@@ -122,13 +127,20 @@ function makeRenderer(canvas) {
       get picture() { return cur.t; },
       free() { for (const t of [base, ...tex]) if (t) drop(t); base = cur = undefined; tex = []; },
       clear(bg) { ready(); wipe(base, bg); cur = base; },
-      fill(source) { // start from an image
-        ready(); const t = loadTexture(source, gl.RGBA, gl.RGBA); full(fill, base.f); bind(fill, 'src', 0, t); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.deleteTexture(t); cur = base;
-      },
       // Copies of the finished picture, so that a change to a late layer need not redraw early ones.
       snapshot() { const s = paper(); copy(base, s); return s; },
       restore(s) { copy(s, base); cur = base; },
       begin() { cur = base; },
+      // The colour of the paint itself at a point (x, y from 0 to 1, top left first), without light, shine or shadow.
+      colourAt(x, y) {
+        const c = new Float32Array(4); gl.bindFramebuffer(gl.FRAMEBUFFER, (cur === tex[0] || cur === tex[1] ? cur : base).f);
+        gl.readPixels(clamp(Math.floor(x * W), 0, W - 1), clamp(Math.floor((1 - y) * H), 0, H - 1), 1, 1, gl.RGBA, gl.FLOAT, c);
+        return [0, 1, 2].map(i => Math.round(255 * Math.pow(clamp(c[i]), 1 / 2.2)));
+      },
+      lay(mask, colour) {
+        const dst = cur === tex[0] ? tex[1] : tex[0]; full(sheet, dst.f); bind(sheet, 'base', 0, cur.t); bind(sheet, 'mask', 1, mask);
+        gl.uniform3fv(sheet.u.colour, linear(colour)); gl.uniform1f(sheet.u.aspect, aspect); gl.drawArrays(gl.TRIANGLES, 0, 3); cur = dst;
+      },
       // Draw one throw at animation time `now` over the current picture.
       layer(t, b, g, now, mask) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, field.f); gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);

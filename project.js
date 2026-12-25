@@ -13,23 +13,35 @@ function customSize(first, second) {
   return [a, Math.round(clamp(second, Math.max(SIDE[0], a / LONGEST), Math.min(SIDE[1], a * LONGEST)))];
 }
 const SHAPES = ['circle', 'square', 'triangle', 'star', 'heart', 'drop', 'outline'];
+const FULL = { shape: 'full', inside: false, x: 0, y: .5, r: 1, rot: 0 }; // covers the whole canvas, whatever its size
 const newId = () => Math.random().toString(36).slice(2, 10);
-const blank = () => ({ v: 2, id: newId(), name: 'Untitled painting', count: 0, canvas: { format: '3:2', bg: '#f4f0e8' }, items: [] });
+const blank = () => ({ v: 2, id: newId(), name: 'Untitled painting', count: 0, canvas: { format: '3:2', bg: '#f4f0e8' }, colours: Array(6).fill(null), items: [] }); // colours = the person's own, null = free place
 
 // Everything lives in one list, `items`, in the order it happened (bottom to top):
 //   balloon          paint thrown at the canvas
 //   tape, stencil    protects the canvas from the balloons above it in the list ...
 //   peel             ... up to the place where it is peeled off again
+//   cut              a hole in all tape and stencils that lie there at that moment
 const isMask = o => o.kind === 'tape' || o.kind === 'stencil';
+
+// A mask with one more hole. The same mask and cut always give the same object, so that the
+// painter can tell what changed by comparing objects.
+const carved = new WeakMap();
+function carve(m, cut) {
+  if (!carved.has(m)) carved.set(m, new WeakMap());
+  const known = carved.get(m); if (!known.has(cut)) known.set(cut, { ...m, whole: m.whole ?? m, cuts: [...m.cuts ?? [], cut] });
+  return known.get(cut);
+}
 
 // Walk the list. For each visible balloon: which masks were on the canvas when it hit.
 // `on` = the masks still on the canvas at the end; `steps` = everything that happened, for the replay.
 function walk(items) {
   let on = []; const entries = [], steps = [];
   for (const o of items) {
-    if (o.kind === 'peel') { const off = on.filter(m => o.of.includes(m.id)); if (off.length) steps.push({ off }); on = on.filter(m => !off.includes(m)); }
+    if (o.kind === 'peel') { const off = on.filter(m => o.of.includes(m.id)); on = on.filter(m => !off.includes(m)); if (off.length) steps.push({ off, on }); }
     else if (o.hidden) continue;
-    else if (isMask(o)) { on = [...on, o]; steps.push({ mask: o }); }
+    else if (isMask(o)) { on = [...on, o]; steps.push({ mask: o, on }); }
+    else if (o.kind === 'cut') { if (on.length) { const before = on; on = on.map(m => carve(m, o)); steps.push({ cut: o, before, on }); } }
     else { const e = { t: o, m: on }; entries.push(e); steps.push({ e }); }
   }
   return { entries, on, steps };
@@ -63,6 +75,7 @@ function readProject(raw) {
   p.id = id(raw.id); p.name = String(raw.name || p.name).slice(0, 80);
   p.canvas = { format: Object.hasOwn(FORMATS, raw.canvas?.format) ? raw.canvas.format : '3:2', bg: hex(raw.canvas?.bg, '#f4f0e8') };
   if (raw.canvas?.format === 'custom') { const [w, h] = customSize(num(raw.canvas.w, ...SIDE, 2400), num(raw.canvas.h, ...SIDE, 1600)); Object.assign(p.canvas, { format: 'custom', w, h }); }
+  if (Array.isArray(raw.colours)) p.colours = p.colours.map((_, i) => hex(raw.colours[i], null));
   p.items = raw.items.slice(0, 2500).map((o, i) => {
     if (!o || typeof o !== 'object') return null;
     const base = { id: id(o.id), kind: o.kind, n: num(o.n, 1, 1e5, i + 1), hidden: !!o.hidden };
@@ -72,16 +85,21 @@ function readProject(raw) {
       g: [num(o.g?.[0], -1, 1, 0), num(o.g?.[1], -1, 1, 1)], seed: num(o.seed, 0, 2 ** 31, 1) | 0 };
     if (o.kind === 'tape') return { ...base, x1: num(o.x1, -3, 3, 0), y1: num(o.y1, -3, 3, 0), x2: num(o.x2, -3, 3, 0), y2: num(o.y2, -3, 3, 1), w: num(o.w, .005, .5, .06) };
     if (o.kind === 'peel') return Array.isArray(o.of) ? { id: base.id, kind: 'peel', of: o.of.filter(q => typeof q === 'string') } : null;
-    if (o.kind !== 'stencil' || !SHAPES.includes(o.shape)) return null;
+    if (o.kind === 'cut' && o.shape === 'strip') return { ...base, shape: 'strip', x1: num(o.x1, -3, 3, 0), y1: num(o.y1, -3, 3, 0), x2: num(o.x2, -3, 3, 0), y2: num(o.y2, -3, 3, 1), w: num(o.w, .005, .5, .06) };
+    if (o.kind === 'stencil' && o.shape === 'full') return { ...base, ...FULL };
+    if (!['stencil', 'cut'].includes(o.kind) || !SHAPES.includes(o.shape)) return null;
     const pts = o.shape === 'outline' && Array.isArray(o.pts) ? o.pts.slice(0, 600).map(q => [num(q?.[0], -9, 9, 0), num(q?.[1], -9, 9, 0)]) : undefined;
     if (o.shape === 'outline' && (!pts || pts.length < 3)) return null;
-    return { ...base, shape: o.shape, inside: !!o.inside, x: num(o.x, -3, 3, 0), y: num(o.y, -3, 3, .5), r: num(o.r, .01, 3, .2), rot: num(o.rot, -10, 10, 0), ...(pts && { pts }) };
+    return { ...base, shape: o.shape, inside: !!o.inside, x: num(o.x, -3, 3, 0), y: num(o.y, -3, 3, .5), r: num(o.r, .01, 3, .2), rot: num(o.rot, -10, 10, 0), ...(pts && { pts }), ...(o.sx && { sx: num(o.sx, .01, 1, 1), sy: num(o.sy, .01, 1, 1) }) };
   }).filter(Boolean);
   const known = new Set(p.items.filter(isMask).map(m => m.id));
   p.items = p.items.map(o => o.kind === 'peel' ? { ...o, of: o.of.filter(q => known.has(q)) } : o).filter(o => o.kind !== 'peel' || o.of.length);
   p.count = p.items.reduce((a, o) => Math.max(a, o.n || 0), num(raw.count, 0, 1e6, 0));
   return p;
 }
+
+// Files are laid out for reading: indented, with short lists of numbers on one line.
+const writeProject = p => JSON.stringify(p, null, 2).replace(/\[[^\[\]{}"]*\]/g, list => list.replace(/\s+/g, ' '));
 
 // Undo and redo. `set(state)` is a finished change; `preview(state)` is a change still in
 // progress, such as a slider being dragged, which becomes one single undo step.

@@ -17,7 +17,10 @@ async function renderVideo(project, { longSide, withSound, progress, signal }) {
   if (!window.VideoEncoder) throw new Error('This browser cannot make videos. Try a current Chrome or Edge.');
   const story = walk(project.items), A = aspectOf(project.canvas), even = v => Math.round(v / 2) * 2;
   const width = even(A >= 1 ? longSide : longSide * A), height = even(A >= 1 ? longSide / A : longSide);
-  const video = await pickCodec(VideoEncoder, VIDEO_CODECS, { width, height, framerate: FPS, bitrate: Math.round(width * height * FPS * .13), latencyMode: 'quality' });
+  // Thousands of small drops need far more data than ordinary film. The built-in software encoder
+  // keeps them sharper than many graphics cards do, so it comes first.
+  const quality = { width, height, framerate: FPS, bitrate: Math.min(120e6, Math.round(width * height * FPS * .5)), latencyMode: 'quality' };
+  const video = await pickCodec(VideoEncoder, VIDEO_CODECS, { ...quality, hardwareAcceleration: 'prefer-software' }) ?? await pickCodec(VideoEncoder, VIDEO_CODECS, quality);
   if (!video) throw new Error('This browser cannot make a video of this size. Try the smaller size, or a current Chrome or Edge.');
 
   const glCanvas = document.createElement('canvas'), R = makeRenderer(glCanvas), page = document.createElement('canvas'), ink = page.getContext('2d', { alpha: false });
@@ -35,7 +38,7 @@ async function renderVideo(project, { longSide, withSound, progress, signal }) {
       if (show.replay && show.next(now)) last = now + 1.2; // stay on the finished painting for a moment
       show.tidy(now); show.paint(now, show.replay ? show.replay.on : story.on, LIGHT, EYE);
       ink.setTransform(1, 0, 0, 1, 0, 0); ink.drawImage(glCanvas, 0, 0); ink.scale(height, height); show.effects(ink, now, EYE, { dir: 0, slant: 0 });
-      const f = new VideoFrame(page, { timestamp: Math.round(now * 1e6), duration: Math.round(1e6 / FPS) }); encoder.encode(f, { keyFrame: frame % 60 === 0 }); f.close();
+      const f = new VideoFrame(page, { timestamp: Math.round(now * 1e6), duration: Math.round(1e6 / FPS) }); encoder.encode(f, { keyFrame: frame % 150 === 0 }); f.close();
       if (frame % 3 === 0) progress?.(show.replay ? .95 * Math.min(1, show.replay.i / (story.steps.length + 2)) : .95);
       do { await breathe(); check(); } while (encoder.encodeQueueSize > 4);
     }
@@ -52,7 +55,7 @@ async function renderVideo(project, { longSide, withSound, progress, signal }) {
 
 // All the sounds of the replay at their moments, mixed and compressed
 async function soundtrack(sounds, seconds, chunks, fail) {
-  const rate = 48000, settings = { sampleRate: rate, numberOfChannels: 2, bitrate: 160000 }, found = await pickCodec(AudioEncoder, AUDIO_CODECS, settings); if (!found) return null;
+  const rate = 48000, settings = { sampleRate: rate, numberOfChannels: 2, bitrate: 192000 }, found = await pickCodec(AudioEncoder, AUDIO_CODECS, settings); if (!found) return null;
   const ctx = new OfflineAudioContext(2, Math.ceil(seconds * rate), rate), s = makeSound(ctx); s.on = true;
   for (const { name, at, args } of sounds) s[name](...args, at);
   const mix = await ctx.startRendering(), both = [0, 1].map(ch => mix.getChannelData(ch));
