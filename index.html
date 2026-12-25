@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Paint balloon studio</title>
+<meta name="claude:search" content="A painting app where you throw paint balloons at a canvas with a slingshot gesture. Each balloon bursts into splashes, droplets and drips and stays an editable layer that can be changed, hidden, reordered or deleted. The canvas turns in 3D, and masking tape and stencils keep areas clean. Action painting and splatter art tool with replay, project files and PNG export.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <input id="name" aria-label="Painting name" maxlength="80" spellcheck="false">
+  <div class="group"><button id="new">New</button><button id="open">Open</button><button id="save">Save file</button><button id="export">Export PNG</button></div>
+  <div class="group"><button id="undo" title="Ctrl+Z">Undo</button><button id="redo" title="Ctrl+Shift+Z">Redo</button><button id="replay">Replay</button></div>
+  <button id="help">Guide</button>
+</header>
+
+<main id="stage">
+  <div id="frame"><i class="edge t"></i><i class="edge b"></i><i class="edge l"></i><i class="edge r"></i><canvas id="gl"></canvas><canvas id="over"></canvas></div>
+  <div id="banner" hidden><span></span><button id="done">Done</button></div>
+  <button id="straight" hidden>Straighten canvas</button>
+  <p id="hint">Press where the balloon should land, pull back, release. Hold the right button to turn the canvas.</p>
+  <p id="fail" hidden>This app needs WebGL 2. Try a current version of Chrome, Edge or Firefox on a computer with graphics acceleration turned on.</p>
+</main>
+
+<aside>
+  <section id="layerbox"><h2>Balloons</h2><ol id="layers"></ol><p class="empty" id="nolayers">Each balloon you throw appears here as a layer.</p></section>
+  <section id="maskbox"><h2>Tape and stencils <button id="peelall">Peel all</button></h2><ul id="masks"></ul></section>
+  <section id="canvasbox"><h2>Canvas</h2>
+    <label for="format">Format <select id="format"><option value="3:2">Landscape 3:2</option><option value="16:9">Wide 16:9</option><option value="1:1">Square</option><option value="2:3">Portrait 2:3</option></select></label>
+    <label for="bg">Background <input type="color" id="bg"></label>
+  </section>
+</aside>
+
+<footer>
+  <div id="tools" role="group" aria-label="Tool"><button data-tool="throw">Throw</button><button data-tool="tape">Tape</button><button data-tool="stencil">Stencil</button></div>
+  <div id="p-throw" class="pane">
+    <div class="sliders">
+      <label for="power"><span>Strength <output></output></span><input type="range" id="power" min="0" max="100"></label>
+      <label for="size"><span>Balloon size <output></output></span><input type="range" id="size" min="0" max="100"></label>
+      <label for="visc"><span>Paint thickness <output></output></span><input type="range" id="visc" min="0" max="100"></label>
+      <label for="skin"><span>Skin toughness <output></output></span><input type="range" id="skin" min="0" max="100"></label>
+    </div>
+    <div class="line"><div id="colours" role="group" aria-label="Paint colour"></div><label id="customlabel" for="custom">Any colour <input type="color" id="custom"></label><button id="again">Burst differently</button></div>
+  </div>
+  <div id="p-tape" class="pane"><div class="sliders"><label for="tapew"><span>Tape width <output></output></span><input type="range" id="tapew" min="1" max="30"></label></div><p>Drag across the canvas to stick a strip. Paint does not reach the canvas under it.</p></div>
+  <div id="p-stencil" class="pane">
+    <div class="line"><div id="shapes" role="group" aria-label="Stencil shape"></div>
+      <div id="sides" role="group" aria-label="Where paint lands"><button data-inside="1">Paint inside</button><button data-inside="">Paint outside</button></div></div>
+    <div class="sliders" id="stencilsliders"><label for="sr"><span>Size <output></output></span><input type="range" id="sr" min="3" max="100"></label><label for="srot"><span>Rotation <output></output></span><input type="range" id="srot" min="-180" max="180"></label></div>
+    <p id="stenciltip">Drag from the centre outwards to place a stencil.</p>
+  </div>
+</footer>
+<div id="note" role="status" aria-live="polite"></div>
+
+<dialog id="d-open" aria-labelledby="t-open"><h2 id="t-open">Your paintings</h2><p>Kept in this browser as you work. Save a file to move a painting to another computer.</p><div id="shelf"></div><div class="end"><button id="file">Open a file</button><button data-close>Close</button></div><input type="file" id="filein" accept=".json,application/json" hidden></dialog>
+
+<dialog id="d-export" aria-labelledby="t-export"><h2 id="t-export">Export PNG</h2><p>The painting is drawn again at the size you choose, so large pictures stay sharp.</p>
+  <label for="px">Longer side <select id="px"><option value="1600">1600 px, for screens</option><option value="2400" selected>2400 px, for slides</option><option value="4800">4800 px, for printing</option></select></label>
+  <div class="end"><button data-close>Cancel</button><button id="doexport" class="main">Export</button></div></dialog>
+
+<dialog id="d-help" aria-labelledby="t-help"><h2 id="t-help">Guide</h2>
+  <dl>
+    <dt>Throw</dt><dd>Press where the balloon should land, pull back like a slingshot and release. Paint sprays away from the pull. A longer pull is stronger and flatter. A click throws straight on with the strength from the slider.</dd>
+    <dt>Turn the canvas</dt><dd>Hold the right mouse button and drag to tilt. Add Shift to spin. Double right-click to straighten. New balloons drip towards the lowest edge. Paint that has landed stays put.</dd>
+    <dt>Change a balloon</dt><dd>Select its layer, then move the sliders, pick a colour or drag it on the canvas. “Burst differently” keeps the settings and gives a new splash.</dd>
+    <dt>Layers</dt><dd>Hide with the eye, drag to reorder, or delete. Alt with the up or down arrow moves the selected layer.</dd>
+    <dt>Tape and stencils</dt><dd>Place them before you throw. They keep the canvas clean for every balloon thrown while they are on. Peel them off to see the edge. Moving one later repaints the balloons that hit it.</dd>
+    <dt>Keep your work</dt><dd>Paintings are saved in this browser by themselves. “Save file” gives you a project you can open again, “Export PNG” a finished picture.</dd>
+    <dt>Keys</dt><dd>Ctrl+Z undo, Ctrl+Shift+Z redo, 1 to 3 choose a tool, Delete removes the selection, Esc ends editing.</dd>
+  </dl><div class="end"><button data-close class="main">Start painting</button></div></dialog>
+
+<script src="burst.js"></script>
+<script src="render.js"></script>
+<script src="project.js"></script>
+<script src="painter.js"></script>
+<script src="view.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

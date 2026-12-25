@@ -1,0 +1,157 @@
+// RENDERER. For each throw: (1) add its stamps into a "field" texture, so close drops fuse
+// like liquid; (2) turn the field into paint on top of the canvas, dragging wet paint
+// outward and mixing colours, except where a mask covers the canvas; (3) light the paint
+// relief for display. The finished picture so far is one texture (`base`).
+'use strict';
+function makeRenderer(canvas) {
+  const gl = canvas.getContext('webgl2', { antialias: false, preserveDrawingBuffer: true });
+  if (!gl || !(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'))) return null;
+  let aspect = 1.5;
+  gl.getExtension('OES_texture_float_linear');
+  const compile = (vs, fs) => {
+    const p = gl.createProgram();
+    for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, '#version 300 es\nprecision highp float;\n' + src); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+      gl.attachShader(p, s);
+    }
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    const u = {};
+    for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name; u[n] = gl.getUniformLocation(p, n); }
+    return { p, u };
+  };
+  const NOISE = `
+    float hash(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
+    float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+      return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}`;
+  const FULL = `out vec2 uv;void main(){vec2 q=vec2(gl_VertexID&1,gl_VertexID>>1)*2.;uv=q;gl_Position=vec4(q*2.-1.,0,1);}`;
+
+  // Stamps: one instanced quad each. The kernel is wider than the visible drop so neighbours fuse.
+  const stamp = compile(`
+    layout(location=0) in vec4 a; layout(location=1) in vec3 b;
+    uniform float aspect,minR,now; out vec2 d; out float k;
+    void main(){ vec2 q=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.; d=q;
+      float g=clamp((now-b.y)/.07,0.,1.); k=b.z*g;
+      vec2 s=max(a.zw,vec2(minR))/.67*mix(.4,1.,g); float c=cos(b.x),n=sin(b.x); q*=s;
+      vec2 w=a.xy+vec2(aspect*.5,0)+vec2(q.x*c-q.y*n,q.x*n+q.y*c);
+      gl_Position=g>0.?vec4(w.x/aspect*2.-1.,1.-w.y*2.,0,1):vec4(2,2,0,1);}`, `
+    in vec2 d; in float k; out vec4 o; void main(){float r=max(0.,1.-dot(d,d));o=vec4(r*r*k,0,0,1);}`);
+
+  // Paint: rgb = colour in linear light, a = paint height.
+  const paint = compile(FULL, `
+    in vec2 uv; out vec4 o; uniform sampler2D base,field,mask; uniform vec3 colour; uniform vec2 px,centre; uniform float aspect,core,visc,seed;
+    ${NOISE}
+    void main(){
+      float f=texture(field,uv).r;
+      f+=smoothstep(.12,.3,f)*smoothstep(.9,.3,f)*.22*(noise(vec2(uv.x*aspect,uv.y)*42.+seed)-.5); // uneven edge where the sheet is thin
+      float gx=texture(field,uv+vec2(px.x,0)).r-texture(field,uv-vec2(px.x,0)).r, gy=texture(field,uv+vec2(0,px.y)).r-texture(field,uv-vec2(0,px.y)).r;
+      float T=.3, cov=clamp((f-T)/max(.0015,length(vec2(gx,gy))*.5)+.5,0.,1.);
+      vec2 p=vec2(uv.x*aspect,1.-uv.y), r=p-centre-vec2(aspect*.5,0); float dist=length(r)+1e-5; vec2 dir=r/dist; float ang=atan(r.y,r.x);
+      // radial streaks: old wet paint is pushed outward and comes through in streaks
+      float st=noise(vec2(ang*9.+seed,dist*6.))*.6+noise(vec2(ang*31.+seed,dist*14.))*.4;
+      float pull=core*.35*st*smoothstep(core*1.9,0.,dist);
+      vec2 q=p-dir*pull; vec4 old=texture(base,uv), wet=texture(base,vec2(q.x/aspect,1.-q.y));
+      float had=smoothstep(.05,.35,wet.a);
+      float m=had*smoothstep(.45,.85,st)*.75*smoothstep(core*2.2,core*.2,dist)+had*.06;
+      vec3 mixd=exp(mix(log(colour+.004),log(wet.rgb+.004),m))-.004;            // mixes like pigment (multiplicative), not like light
+      float h=sqrt(clamp(f-T,0.,2.2))*mix(.42,.8,visc);                          // rounded, domed edge
+      h*=1.+.22*(st-.5)*smoothstep(0.,1.2,f);
+      cov*=1.-texture(mask,uv).r; // tape and stencils keep the canvas clean
+      float thin=mix(.94,1.,smoothstep(T,T+.25,f));
+      o=vec4(mix(old.rgb,mix(old.rgb,mixd,thin),cov),mix(old.a,h+old.a*.35,cov));}`);
+
+  const show = compile(FULL, `
+    in vec2 uv; out vec4 o; uniform sampler2D base; uniform vec2 px; uniform float aspect; uniform vec3 L,V;
+    ${NOISE}
+    float weave(vec2 p){p*=150.;return (sin(p.x*3.14159)*sin(p.y*3.14159))*.18+.35*noise(p*vec2(.35,2.))+.35*noise(p*vec2(2.,.35));}
+    float H(vec2 u){float a=texture(base,u).a;return a*.0075+weave(vec2(u.x*aspect,u.y))*.0011*exp(-a*2.2);}
+    void main(){
+      vec4 c=texture(base,uv); vec2 e=px*1.;
+      vec3 n=normalize(vec3((H(uv-vec2(e.x,0))-H(uv+vec2(e.x,0)))/(2.*e.y),(H(uv-vec2(0,e.y))-H(uv+vec2(0,e.y)))/(2.*e.y),1.));
+      vec3 h=normalize(L+V); // light and eye are given in canvas space, so the shine moves as the canvas turns
+      float wetness=smoothstep(.02,.25,c.a), dif=max(dot(n,L),0.)/.707;
+      float sh=smoothstep(0.,.5,texture(base,uv+vec2(-.0022/aspect,.003)).a-c.a)*.28;      // soft shadow beside thick paint
+      vec3 col=c.rgb*mix(1.,dif,.62)*(1.-sh);
+      vec3 rf=reflect(-V,n);
+      float win=smoothstep(.12,.2,rf.x*-1.)*smoothstep(.75,.55,-rf.x)*smoothstep(.2,.3,rf.y)*smoothstep(.85,.7,rf.y); // studio window
+      col+=wetness*(pow(max(dot(n,h),0.),90.)*.35+win*.16);
+      o=vec4(pow(clamp(col,0.,1.),vec3(1./2.2)),1);}`);
+
+  let W = 0, H = 0, field, tex = [], base, cur;
+  const smooth = () => { for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); };
+  const copy = (from, to) => {
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from.f); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, to.f);
+    gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+  };
+  const target = (internal, format) => {
+    const t = gl.createTexture(), f = gl.createFramebuffer();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, internal, W, H, 0, format, gl.HALF_FLOAT, null);
+    smooth(); gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+    return { t, f };
+  };
+  const vaoEmpty = gl.createVertexArray();
+  const linear = hex => [1, 3, 5].map(i => Math.pow(parseInt(hex.slice(i, i + 2), 16) / 255, 2.2));
+  const full = (prog, fbo) => { gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.viewport(0, 0, W, H); gl.useProgram(prog.p); gl.bindVertexArray(vaoEmpty); };
+  const bind = (prog, name, unit, t) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(prog.u[name], unit); };
+  const wipe = (t, bg) => { gl.bindFramebuffer(gl.FRAMEBUFFER, t.f); gl.clearColor(...linear(bg), 0); gl.clear(gl.COLOR_BUFFER_BIT); };
+
+  const api = {
+    get width() { return W; }, get height() { return H; }, get aspect() { return aspect; },
+    maxSize: gl.getParameter(gl.MAX_TEXTURE_SIZE),
+    resize(w, h) {
+      W = canvas.width = w; H = canvas.height = h; aspect = w / h;
+      for (const t of [field, base, ...tex]) if (t) { gl.deleteTexture(t.t); gl.deleteFramebuffer(t.f); }
+      field = target(gl.R16F, gl.RED); base = target(gl.RGBA16F, gl.RGBA); tex = [target(gl.RGBA16F, gl.RGBA), target(gl.RGBA16F, gl.RGBA)];
+      cur = base;
+    },
+    clear(bg) { wipe(base, bg); cur = base; },
+    // Copies of the finished picture, so that a change to a late layer need not redraw early ones.
+    snapshot() { const s = target(gl.RGBA16F, gl.RGBA); copy(base, s); return s; },
+    restore(s) { copy(s, base); cur = base; },
+    drop(s) { gl.deleteTexture(s.t); gl.deleteFramebuffer(s.f); },
+    maskTexture(source) { // white = covered; null = nothing covered
+      const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      if (source) gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, source);
+      else gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 1, 1, 0, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(1));
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); smooth(); return t;
+    },
+    freeMask(t) { gl.deleteTexture(t); },
+    destroy() { gl.getExtension('WEBGL_lose_context')?.loseContext(); },
+    upload(b) { // stamps of one burst to the GPU
+      const d = new Float32Array(b.stamps.length * 7);
+      b.stamps.forEach((s, i) => d.set([s.x, s.y, s.rx, s.ry, s.rot, s.time, s.k], i * 7));
+      const vao = gl.createVertexArray(), buf = gl.createBuffer();
+      gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 28, 0); gl.vertexAttribDivisor(0, 1);
+      gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 28, 16); gl.vertexAttribDivisor(1, 1);
+      return { vao, buf, n: b.stamps.length };
+    },
+    free(g) { if (g) { gl.deleteVertexArray(g.vao); gl.deleteBuffer(g.buf); } },
+    begin() { cur = base; },
+    // Draw one throw at animation time `now` over the current picture.
+    layer(t, b, g, now, mask) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, field.f); gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.useProgram(stamp.p); gl.uniform1f(stamp.u.aspect, aspect); gl.uniform1f(stamp.u.minR, .8 / H); gl.uniform1f(stamp.u.now, now);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.bindVertexArray(g.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, g.n); gl.disable(gl.BLEND);
+      const dst = cur === tex[0] ? tex[1] : tex[0]; full(paint, dst.f);
+      bind(paint, 'base', 0, cur.t); bind(paint, 'field', 1, field.t); bind(paint, 'mask', 2, mask);
+      gl.uniform3fv(paint.u.colour, linear(t.colour)); gl.uniform2f(paint.u.px, 1 / W, 1 / H); gl.uniform2f(paint.u.centre, b.cx, b.cy);
+      gl.uniform1f(paint.u.aspect, aspect); gl.uniform1f(paint.u.core, b.core); gl.uniform1f(paint.u.visc, t.visc); gl.uniform1f(paint.u.seed, t.seed % 97);
+      gl.drawArrays(gl.TRIANGLES, 0, 3); cur = dst;
+    },
+    bake() { // keep the current picture as the finished base
+      if (cur === base) return;
+      const i = tex.indexOf(cur), old = base; base = cur; tex[i] = old; cur = base;
+    },
+    // light and eye: unit vectors in canvas space (x right, y up, z out of the canvas)
+    present(light, eye) {
+      full(show, null); bind(show, 'base', 0, cur.t);
+      gl.uniform2f(show.u.px, 1 / W, 1 / H); gl.uniform1f(show.u.aspect, aspect); gl.uniform3fv(show.u.L, light); gl.uniform3fv(show.u.V, eye); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    },
+  };
+  return api;
+}

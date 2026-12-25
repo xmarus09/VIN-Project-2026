@@ -1,0 +1,18 @@
+# Paint balloon studio
+
+A painting app for desktop web browsers. You throw paint balloons at a canvas; every balloon stays an editable layer.
+
+**Run it:** open `index.html` in a current Chrome, Edge or Firefox, or put this folder on any static web host. There is nothing to install or build. It needs WebGL 2.
+
+| File | What it does |
+| --- | --- |
+| `burst.js` | Burst model: turns one throw and its random seed into about 4,000 drops, threads and drips |
+| `render.js` | WebGL 2 paint: fuses drops, mixes colours, drags wet paint, lights the relief |
+| `painter.js` | Keeps the picture in step with the layers, redrawing only from the first change; masks; PNG export |
+| `project.js` | Project data, undo and redo, checking of opened files, saving in the browser |
+| `view.js` | Turning the canvas in 3D and finding the point under the mouse |
+| `app.js` | Mouse, panels, replay, files and keyboard |
+
+The picture is never stored as pixels. A project is a list of throws and masks, so undo, editing, replay, saving and large exports all redraw from that list. The formulas follow drop-impact physics, but their constants are tuned by eye.
+
+The typeface loads from Google Fonts; without a connection the system typeface is used.
