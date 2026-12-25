@@ -162,8 +162,8 @@
       if (e.target.closest('button,#banner') || drag) return;
       if (document.activeElement !== document.body) document.activeElement.blur();
       if (e.button === 2) {
-        const t = seconds(); levelling = null;
-        if (t - lastRight < .35) { lastRight = 0; straighten(); return; }
+        const t = e.timeStamp / 1000; levelling = null; // when the button went down, even if the page is busy
+        if (t - lastRight < .45) { lastRight = 0; straighten(); return; }
         lastRight = t; drag = { kind: 'turn', button: 2, sx: e.clientX, sy: e.clientY };
       } else if (e.button === 0) {
         const [x, y] = at(e), A = aspectOf(H.now.canvas);
