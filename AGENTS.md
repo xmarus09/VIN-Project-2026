@@ -8,6 +8,10 @@ Open `index.html` in a current Chrome, Edge or Firefox, or serve the folder from
 
 The typeface loads from Google Fonts; without a connection the system typeface is used.
 
+## Hosting
+
+The folder is ready for GitHub Pages, served from the branch `main` and the folder `/ (root)`. Every push to `main` updates the site. `.nojekyll` makes GitHub serve the files as they are. Use only relative addresses, because the site lives in a subfolder.
+
 ## Files
 
 | File | What it does |
