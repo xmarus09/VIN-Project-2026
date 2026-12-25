@@ -6,7 +6,7 @@ Throw paint balloons at a canvas. Every balloon bursts in its own way, and you c
 
 ## [Open the app](https://xmarus09.github.io/VIN-Project-2026/)
 
-There is nothing to install. You need a computer with a mouse and the newest Chrome, Edge or Firefox.
+There is nothing to install. Use a computer with a mouse and the newest Chrome, Edge or Firefox, or an Android phone with Chrome. This manual shows the app on a computer. The differences are under [On a phone](#on-a-phone).
 
 To use it without the website, click the green **Code** button on GitHub, then **Download ZIP**. Unpack the file and double-click **index.html**.
 
@@ -153,10 +153,35 @@ Your paintings are also kept in the browser by themselves. If you clear the brow
 | Delete | Delete the chosen row |
 | Esc | Stop what you are doing |
 
+## On a phone
+
+![Throwing, settings and layers on a phone](manual/phone.jpg)
+
+It is the same app, arranged for fingers. **Settings**, **Layers** and **Menu** open at the bottom; tap the button again to close them.
+
+| To do this | On a phone |
+| --- | --- |
+| Throw, draw, or use the chosen tool | Drag with one finger. A small lens shows the spot under your finger |
+| Take back a throw before you let go | Touch the canvas with a second finger |
+| Zoom | Spread two fingers |
+| Move around when zoomed in | Drag with two fingers |
+| See the whole canvas again | Tap the percentage |
+| Turn the canvas | Tap **Turn** and drag. Tap **Turn** again to go on painting |
+| Spin the canvas | Tap **Turn** and twist two fingers |
+| Straighten the canvas | Tap **Straighten** |
+| Take a colour from the painting | Tap the dropper, move your finger to the colour and lift it |
+| Make a stencil as wide as it is high | Tap **Equal sides** under **Settings** |
+| Change a layer | Tap its row under **Layers** |
+| Change the order | Drag a row by its dots |
+| New, open, save, canvas, sound | Under **Menu** |
+
+To go on with a painting on a computer, use **Save painting** and open the file there. It looks the same.
+
 ## If something does not work
 
 - **The app does not paint:** use the newest Chrome, Edge or Firefox, or try another computer.
 - **The video cannot be made:** use the newest Chrome or Edge, or choose a smaller size.
+- **A phone cannot make the video:** use **Save painting**, open the file on a computer and make the video there.
 - **There is no sound:** click **Sound** at the top.
 
 ## Example
