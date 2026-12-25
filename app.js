@@ -21,7 +21,7 @@
     const next = { power: .6, size: .5, visc: .35, skin: .3, colour: COLOURS.Red, tapew: .06, shape: 'circle', inside: true }; // settings for the next throw or mask
     let tool = 'throw', sel = null;       // sel = id of the selected layer or mask
     let drag = null, active = [], replay = null, animateNew = false;
-    let dirty = true, repaint = true, S = 600, shownFormat = '', levelling = null, onNow = [];   // onNow = masks lying on the canvas in this frame
+    let dirty = true, repaint = true, S = 600, shownShape = 0, levelling = null, onNow = [];   // onNow = masks lying on the canvas in this frame
 
     // ---------- state ----------
     const H = makeHistory(blank(), final => { dirty = true; if (final) { ui(); saveSoon(); } else values(); });
@@ -47,7 +47,7 @@
 
     // ---------- picture ----------
     function fit() { // size on screen
-      const b = stage.getBoundingClientRect(), A = FORMATS[H.now.canvas.format], room = 34;
+      const b = stage.getBoundingClientRect(), A = aspectOf(H.now.canvas), room = 34;
       S = Math.max(80, Math.min(b.height - room * 2, (b.width - room * 2) / A));
       Object.assign(frame.style, { width: S * A + 'px', height: S + 'px', left: (b.width - S * A) / 2 + 'px', top: (b.height - S) / 2 + 'px' });
       const k = Math.min(2, devicePixelRatio || 1);
@@ -56,19 +56,20 @@
       view.size(S * A, S, b.width, b.height); repaint = true;
     }
     function setFormat() { // working resolution, about three megapixels
-      const A = FORMATS[H.now.canvas.format], h = Math.round(Math.min(1500, 2100 / Math.max(A, 1)));
-      P.reset(); top.reset(); store.forgetMasks(); R.resize(Math.round(h * A), h); shownFormat = H.now.canvas.format; active = []; fit();
+      const A = aspectOf(H.now.canvas), h = Math.round(Math.min(1500, 2100 / Math.max(A, 1)));
+      P.reset(); top.reset(); store.forgetMasks(); R.resize(Math.round(h * A), h); shownShape = A; active = []; fit();
     }
     function startReplay() {
       const list = walk(H.now.items).entries; if (!list.length) return;
       select(null); active = []; P.wipe([H.now.canvas.bg]); onNow = list[0].m;
       replay = { list, i: 0, at: 0, gap: clamp(26 / list.length, .1, .5) }; repaint = true; ui();
     }
-    function stopReplay() { if (replay) { replay = null; dirty = true; ui(); } }
+    function stopReplay() { // jump to the finished painting
+      if (replay) { replay = null; dirty = true; ui(); } }
 
     const seconds = () => performance.now() / 1000;
     function sync() { // bring the picture in line with the project
-      if (H.now.canvas.format !== shownFormat) setFormat();
+      if (aspectOf(H.now.canvas) !== shownShape) setFormat();
       const list = walk(H.now.items).entries, n = P.done.length + active.length;
       const fresh = animateNew && list.length === n + 1 && P.startsWith(list) && active.every((a, i) => a.e.t === list[P.done.length + i].t);
       if (fresh) active.push({ e: list[n], at: seconds() });
@@ -100,7 +101,7 @@
     // ---------- overlay: masks, aiming, flying balloon ----------
     const radius = size => diameter(size) / 2 / CANVAS_M;
     function overlay(now) {
-      const A = FORMATS[H.now.canvas.format], k = over.height / (1 + PAD * 2);
+      const A = aspectOf(H.now.canvas), k = over.height / (1 + PAD * 2);
       ink.setTransform(1, 0, 0, 1, 0, 0); ink.clearRect(0, 0, over.width, over.height); ink.translate(PAD * k, PAD * k);
       ink.save(); ink.beginPath(); ink.rect(0, 0, A * k, k); ink.clip();
       const m = mask(); // masks on the canvas are part of the picture; only drafts, peeled ones and outlines are drawn here
@@ -170,7 +171,7 @@
         if (t - lastRight < .35) { lastRight = 0; straighten(); return; }
         lastRight = t; drag = { kind: 'turn', button: 2, sx: e.clientX, sy: e.clientY };
       } else if (e.button === 0) {
-        const [x, y] = at(e), A = FORMATS[H.now.canvas.format];
+        const [x, y] = at(e), A = aspectOf(H.now.canvas);
         if (Math.abs(x) > A / 2 || y < 0 || y > 1) return;
         stopReplay(); $('hint').classList.add('gone');
         if (sel) drag = { kind: 'move', x, y };
@@ -227,9 +228,10 @@
     function straighten() { levelling = { at: seconds(), go: view.reset() }; }
 
     // ---------- panels ----------
-    function select(id) { H.commit(); sel = id; repaint = true; ui(); }
+    function select(id) { H.commit(); if (id) stopReplay(); sel = id; repaint = true; ui(); }
     function remove(id) { if (sel === id) sel = null; H.set({ ...H.now, items: without(H.now.items, id) }); }
     function peel(ids) { if (ids.includes(sel)) sel = null; H.set({ ...H.now, items: [...H.now.items, { id: newId(), kind: 'peel', of: ids }] }); }
+    function putBack(ids) { H.set({ ...H.now, items: ids.reduce(unpeel, H.now.items) }); }
     function moveLayer(id, to) { // `to` = place in the bottom-to-top list, counted without the moved layer
       const t = H.now.items.find(q => q.id === id), rest = H.now.items.filter(q => q.id !== id), i = clamp(to, 0, rest.length);
       if (H.now.items[i] !== t) H.set({ ...H.now, items: [...rest.slice(0, i), t, ...rest.slice(i)] });
@@ -263,8 +265,9 @@
       const s = H.now; if (sel && !chosen()) sel = null;
       const t = layer(), m = mask(), pane = t ? 'throw' : m ? m.kind : tool;
       if (document.activeElement !== $('name')) $('name').value = s.name;
-      $('undo').disabled = !H.canUndo; $('redo').disabled = !H.canRedo; $('replay').disabled = !s.items.some(q => q.kind === 'balloon' && !q.hidden); $('replay').textContent = replay ? 'Stop' : 'Replay';
-      $('format').value = s.canvas.format; $('bg').value = s.canvas.bg;
+      $('undo').disabled = !H.canUndo; $('redo').disabled = !H.canRedo; $('replay').disabled = !s.items.some(q => q.kind === 'balloon' && !q.hidden);
+      $('replay').textContent = replay ? 'Stop' : 'Replay';
+      $('format').value = s.canvas.format; $('custombox').hidden = s.canvas.format !== 'custom'; $('cw').value = s.canvas.w ?? ''; $('ch').value = s.canvas.h ?? ''; $('bg').value = s.canvas.bg;
       for (const k of ['throw', 'tape', 'stencil']) $('p-' + k).hidden = pane !== k;
       document.querySelectorAll('#tools button').forEach(b => press(b, !sel && b.dataset.tool === tool));
       $('again').hidden = !t; $('stencilsliders').hidden = !m; $('stenciltip').hidden = !!m;
@@ -280,9 +283,11 @@
         const p = button('pick', '', () => { if (!isPeel) select(sel === q.id ? null : q.id); }); n.textContent = name; p.title = name;
         dot.className = q.kind === 'balloon' ? 'blob' : `chip ${q.kind}`; dot.style.background = q.colour || MATERIAL[q.kind] || 'none'; p.append(dot, n); if (!isPeel) press(p, sel === q.id); p.style.background = 'none'; p.style.color = 'inherit';
         li.dataset.id = q.id; li.draggable = true; li.className = `${q.kind} ${sel === q.id ? 'sel' : ''} ${q.hidden ? 'off' : ''}`; li.append(p);
+        const peeled = isMask(q) && !q.hidden && s.items.some(o => o.kind === 'peel' && o.of.includes(q.id));
         if (on.includes(q)) { const b = button('peelone', 'Peel off', () => peel([q.id])); b.title = `Peel off ${name}: the canvas under it stays clean`; li.append(b); }
+        else if (peeled || isPeel) { const b = button('peelone', 'Put back', () => putBack(isPeel ? q.of : [q.id])); b.title = `Put back ${isPeel ? q.of.map(id => nameOf(s.items.find(o => o.id === id))).join(', ') : name}, as if never peeled off`; li.append(b); }
         if (!isPeel) li.append(button('icon', q.hidden ? `Show ${name}` : `Hide ${name}`, () => H.set(change(q.id, { hidden: !q.hidden })), q.hidden ? ICON.shut : ICON.eye));
-        li.append(button('icon', isPeel ? 'Cancel this peel' : `Delete ${name}`, () => remove(q.id), ICON.bin));
+        if (!isPeel) li.append(button('icon', `Delete ${name}`, () => remove(q.id), ICON.bin));
         return li;
       }));
       if (focus) $('layers').querySelector(`[data-id="${focus}"] .pick`)?.focus();
@@ -318,7 +323,23 @@
     const useTool = t => { tool = t; select(null); };
     $('tools').onclick = e => { const b = e.target.closest('button'); if (b) useTool(b.dataset.tool); };
     $('peelall').onclick = () => peel(walk(H.now.items).on.map(m => m.id));
-    $('format').onchange = e => H.set({ ...H.now, canvas: { ...H.now.canvas, format: e.target.value } });
+    const setCanvas = patch => H.set({ ...H.now, canvas: { ...H.now.canvas, ...patch } });
+    $('format').onchange = e => {
+      const c = H.now.canvas, A = aspectOf(c), format = e.target.value; // a first custom size starts from the shape on screen
+      setCanvas(format === 'custom' && !c.w ? { format, w: Math.round(2400 * Math.min(1, A)), h: Math.round(2400 / Math.max(1, A)) } : { format });
+    };
+    for (const id of ['cw', 'ch']) {
+      const i = $(id); [i.min, i.max] = SIDE;
+      i.onkeydown = e => { if (e.key === 'Enter') i.blur(); };
+      i.onchange = () => {
+        const wide = id === 'cw', c = H.now.canvas, typed = Math.round(+i.value), other = wide ? c.h : c.w;
+        if (!typed) return ui();
+        const [a, b] = customSize(typed, other);
+        if (a !== typed) note(`Each side can be ${SIDE[0]} to ${SIDE[1]} px.`);
+        else if (b !== other) note(`One side can be at most ${LONGEST} times the other, so the ${wide ? 'height' : 'width'} is now ${b} px.`);
+        setCanvas(wide ? { w: a, h: b } : { w: b, h: a });
+      };
+    }
     $('bg').oninput = e => H.preview({ ...H.now, canvas: { ...H.now.canvas, bg: e.target.value } }); $('bg').onchange = () => H.commit();
     $('name').onchange = e => H.set({ ...H.now, name: e.target.value.trim() || 'Untitled painting' });
     $('name').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
@@ -332,7 +353,11 @@
     async function deliver(name, blob) { try { await giveFile(name, blob); note(`${name} is ready.`); } catch (e) { note(e?.message || 'The file was not saved.'); } }
     $('new').onclick = () => { load({ ...blank(), canvas: { ...H.now.canvas } }); note('New canvas. Your last painting is under Open.'); };
     $('save').onclick = () => deliver(fileName('.json'), new Blob([JSON.stringify(H.now)], { type: 'application/json' }));
-    $('export').onclick = () => $('d-export').showModal();
+    $('export').onclick = () => {
+      const c = H.now.canvas, o = $('ownsize'), own = c.format === 'custom'; o.hidden = o.disabled = !own;
+      if (own) { o.value = Math.max(c.w, c.h); o.textContent = `${o.value} px, your canvas size`; o.selected = true; } else if (o.selected) $('px').value = '2400';
+      $('d-export').showModal();
+    };
     $('doexport').onclick = async () => {
       const b = $('doexport'); b.disabled = true; b.textContent = 'Drawing…'; await new Promise(r => setTimeout(r, 40));
       try { const blob = await renderPicture(H.now, +$('px').value); $('d-export').close(); await deliver(fileName('.png'), blob); } catch (e) { note(e.message); }
@@ -363,8 +388,10 @@
     // ---------- keyboard ----------
     addEventListener('keydown', e => {
       if (document.querySelector('dialog[open]')) return;
-      const typing = e.target.matches('input:not([type=range],[type=color]),select'), k = e.key.toLowerCase();
-      if ((e.ctrlKey || e.metaKey) && !typing) {
+      const field = e.target.matches('input:not([type=range],[type=color])'), typing = field || e.target.matches('select');
+      // On keyboards with another alphabet, shortcuts go by the place of the key
+      const k = /^[^\x00-\x7f]$/.test(e.key) && e.code.startsWith('Key') ? e.code[3].toLowerCase() : e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && !field) {
         if (k === 'z') { e.preventDefault(); e.shiftKey ? $('redo').click() : H.undo(); }
         else if (k === 'y') { e.preventDefault(); $('redo').click(); }
         else if (k === 's') { e.preventDefault(); $('save').click(); }
@@ -373,7 +400,7 @@
       if (typing) return;
       const li = e.target.closest?.('#layers li');
       if (e.altKey && li && /^arrow(up|down)$/.test(k)) { e.preventDefault(); const i = H.now.items.findIndex(t => t.id === li.dataset.id); moveLayer(li.dataset.id, i + (k === 'arrowup' ? 1 : -1)); }
-      else if (k === 'escape') { if (drag && drag.kind !== 'move') { drag = null; repaint = true; } else select(null); }
+      else if (k === 'escape') { if (replay) stopReplay(); else if (drag && drag.kind !== 'move') { drag = null; repaint = true; } else select(null); }
       else if ((k === 'delete' || k === 'backspace') && sel) remove(sel);
       else if ('123'.includes(k)) useTool(['throw', 'tape', 'stencil'][k - 1]);
     });

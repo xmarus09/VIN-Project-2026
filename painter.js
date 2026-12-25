@@ -118,7 +118,7 @@ const LIGHT = [-.4243, .5657, .7071], EYE = [0, 0, 1];
 
 // Draw a whole project into a separate canvas of the given size.
 function renderPicture(project, longSide) {
-  const A = FORMATS[project.canvas.format], w = Math.round(A >= 1 ? longSide : longSide * A), h = Math.round(w / A);
+  const A = aspectOf(project.canvas), w = Math.round(A >= 1 ? longSide : longSide * A), h = Math.round(w / A);
   const canvas = document.createElement('canvas'), R = makeRenderer(canvas);
   if (!R || Math.max(w, h) > R.maxSize) { R?.destroy(); throw new Error('This computer cannot draw a picture that large.'); }
   R.resize(w, h); const P = makePainter(R, makeStore(R)); P.sync(walk(project.items).entries, [project.canvas.bg]); R.present(LIGHT, EYE, P.surface); // tape and stencils are left out

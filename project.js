@@ -4,6 +4,14 @@
 // undo and redo simple: they just step through earlier states.
 'use strict';
 const FORMATS = { '3:2': 1.5, '16:9': 16 / 9, '1:1': 1, '2:3': 2 / 3 };
+// A custom size is given in pixels: its shape is the shape of the canvas, its size the size of the exported picture.
+const SIDE = [200, 5000], LONGEST = 4; // smallest and largest side; how many times longer than the other a side may be
+const aspectOf = canvas => canvas.format === 'custom' ? canvas.w / canvas.h : FORMATS[canvas.format];
+// Bring a custom size into range. If the shape is too long, the second side gives way to the first.
+function customSize(first, second) {
+  const a = Math.round(clamp(first, ...SIDE));
+  return [a, Math.round(clamp(second, Math.max(SIDE[0], a / LONGEST), Math.min(SIDE[1], a * LONGEST)))];
+}
 const SHAPES = ['circle', 'square', 'triangle', 'star', 'heart', 'drop', 'outline'];
 const newId = () => Math.random().toString(36).slice(2, 10);
 const blank = () => ({ v: 2, id: newId(), name: 'Untitled painting', count: 0, canvas: { format: '3:2', bg: '#f4f0e8' }, items: [] });
@@ -27,8 +35,7 @@ function walk(items) {
   return { entries, on };
 }
 // Take an item out, together with any mention of it in a peel.
-const without = (items, id) => items.filter(o => o.id !== id)
-  .map(o => o.kind === 'peel' && o.of.includes(id) ? { ...o, of: o.of.filter(q => q !== id) } : o).filter(o => o.kind !== 'peel' || o.of.length);
+const without = (items, id) => unpeel(items.filter(o => o.id !== id), id);
 
 // Projects from the first version kept masks apart from balloons; put them into one list.
 function upgrade(raw) {
@@ -41,6 +48,9 @@ function upgrade(raw) {
   return { ...raw, v: 2, items };
 }
 
+// Put a peeled mask back, as if it had never been peeled off.
+const unpeel = (items, id) => items.map(o => o.kind === 'peel' && o.of.includes(id) ? { ...o, of: o.of.filter(q => q !== id) } : o).filter(o => o.kind !== 'peel' || o.of.length);
+
 // Check a project read from a file or from storage. Unknown or broken parts are dropped
 // and numbers are kept in range, so a damaged file cannot break the app.
 function readProject(raw) {
@@ -52,6 +62,7 @@ function readProject(raw) {
   const p = blank();
   p.id = id(raw.id); p.name = String(raw.name || p.name).slice(0, 80);
   p.canvas = { format: Object.hasOwn(FORMATS, raw.canvas?.format) ? raw.canvas.format : '3:2', bg: hex(raw.canvas?.bg, '#f4f0e8') };
+  if (raw.canvas?.format === 'custom') { const [w, h] = customSize(num(raw.canvas.w, ...SIDE, 2400), num(raw.canvas.h, ...SIDE, 1600)); Object.assign(p.canvas, { format: 'custom', w, h }); }
   p.items = raw.items.slice(0, 2500).map((o, i) => {
     if (!o || typeof o !== 'object') return null;
     const base = { id: id(o.id), kind: o.kind, n: num(o.n, 1, 1e5, i + 1), hidden: !!o.hidden };

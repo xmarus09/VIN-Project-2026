@@ -27,7 +27,8 @@
 <aside>
   <section id="layerbox"><h2>Layers <button id="peelall" hidden>Peel all off</button></h2><ol id="layers"></ol><p class="empty" id="nolayers">Balloons, tape and stencils appear here in the order you use them.</p></section>
   <section id="canvasbox"><h2>Canvas</h2>
-    <label for="format">Format <select id="format"><option value="3:2">Landscape 3:2</option><option value="16:9">Wide 16:9</option><option value="1:1">Square</option><option value="2:3">Portrait 2:3</option></select></label>
+    <label for="format">Format <select id="format"><option value="3:2">Landscape 3:2</option><option value="16:9">Wide 16:9</option><option value="1:1">Square</option><option value="2:3">Portrait 2:3</option><option value="custom">Custom size</option></select></label>
+    <div id="custombox" role="group" aria-label="Custom size in pixels" hidden><input type="number" id="cw" aria-label="Width in pixels"> × <input type="number" id="ch" aria-label="Height in pixels"> px</div>
     <label for="bg">Background <input type="color" id="bg"></label>
   </section>
 </aside>
@@ -59,7 +60,7 @@
 <dialog id="d-open" aria-labelledby="t-open"><h2 id="t-open">Your paintings</h2><p>Kept in this browser as you work. Save a file to move a painting to another computer.</p><div id="shelf"></div><div class="end"><button id="file">Open a file</button><button data-close>Close</button></div><input type="file" id="filein" accept=".json,application/json" hidden></dialog>
 
 <dialog id="d-export" aria-labelledby="t-export"><h2 id="t-export">Export PNG</h2><p>The painting is drawn again at the size you choose, so large pictures stay sharp.</p>
-  <label for="px">Longer side <select id="px"><option value="1600">1600 px, for screens</option><option value="2400" selected>2400 px, for slides</option><option value="4800">4800 px, for printing</option></select></label>
+  <label for="px">Longer side <select id="px"><option id="ownsize" hidden disabled></option><option value="1600">1600 px, for screens</option><option value="2400" selected>2400 px, for slides</option><option value="4800">4800 px, for printing</option></select></label>
   <div class="end"><button data-close>Cancel</button><button id="doexport" class="main">Export</button></div></dialog>
 
 <dialog id="d-help" aria-labelledby="t-help"><h2 id="t-help">Guide</h2>
@@ -69,7 +70,9 @@
     <dt>Turn the canvas</dt><dd>Hold the right mouse button and drag to tilt. Add Shift to spin. Double right-click to straighten. The throw keeps its direction on screen, so the same throw makes a longer, slanted splash on a tilted canvas. New balloons drip towards the lowest edge. Paint that has landed stays put.</dd>
     <dt>Change a balloon</dt><dd>Click its layer, then move the sliders, pick a colour or drag it on the canvas. “Burst differently” keeps the settings and gives a new splash.</dd>
     <dt>Layers</dt><dd>Balloons, tape and stencils share one list, newest on top. Hide with the eye, drag to reorder, or delete. Alt with the up or down arrow moves a layer you have clicked.</dd>
-    <dt>Tape and stencils</dt><dd>They protect the canvas from every balloon above them in the list. Paint lands on top of them instead. “Peel off” takes the tape and its paint away and leaves the clean canvas; balloons thrown after that are not masked. Hiding or deleting tape is different: the balloons then paint as if it had never been there.</dd>
+    <dt>Tape and stencils</dt><dd>They protect the canvas from every balloon above them in the list. Paint lands on top of them instead. “Peel off” takes the tape and its paint away and leaves the clean canvas; balloons thrown after that are not masked. “Put back” reverses it at any time, as if you had never peeled it off, so it catches the paint of later balloons too. Hiding or deleting tape is different: the balloons then paint as if it had never been there.</dd>
+    <dt>Canvas size</dt><dd>Pick a format, or choose “Custom size” and type the width and height in pixels. You can change it at any time: paint keeps its place from the centre, and paint beyond the edge comes back when the canvas gets wider again.</dd>
+    <dt>Replay</dt><dd>Throws the whole painting again from an empty canvas. “Stop” or Esc jumps to the finished painting.</dd>
     <dt>Keep your work</dt><dd>Paintings are saved in this browser by themselves. “Save file” gives you a project you can open again, “Export PNG” a finished picture.</dd>
     <dt>Keys</dt><dd>Ctrl+Z undo, Ctrl+Shift+Z redo, 1 to 3 choose a tool, Delete removes the selection, Esc ends editing.</dd>
   </dl><div class="end"><button data-close class="main">Start painting</button></div></dialog>

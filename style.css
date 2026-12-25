@@ -1,5 +1,5 @@
 /* A studio wall in one warm grey. The painting is the only colourful thing in the room. */
-:root{color-scheme:light;--wall:#cbc5bc;--ink:#1d1a17;--soft:#5d564e;--panel:#f6f3ee;--line:#1d1a1726;--press:#1d1a1712;--focus:#2457d6}
+:root{color-scheme:only light!important;--wall:#cbc5bc;--ink:#1d1a17;--soft:#5d564e;--panel:#f6f3ee;--line:#1d1a1726;--press:#1d1a1712;--focus:#2457d6}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{height:100%}
@@ -8,6 +8,10 @@ h2{font-size:15px;font-weight:700;margin:0}
 p{margin:0}
 button,select,input{font:inherit;color:inherit}
 button,select{background:none;border:1px solid var(--line);border-radius:6px;min-height:36px;padding:0 12px;cursor:pointer;white-space:nowrap}
+/* Lists and fields get their own solid colours, so a dark system theme cannot put dark text on a dark box */
+select,option,#custombox input,#name:focus{background-color:#fff;color:var(--ink)}
+select,input,dialog{color-scheme:only light}
+select:hover{background-color:#fff;border-color:var(--ink)}
 button:hover{background:var(--press)}
 button:disabled{opacity:.38;cursor:default;background:none}
 button[aria-pressed=true],.main{background:var(--ink);color:var(--panel);border-color:var(--ink)}
@@ -69,6 +73,9 @@ li.up{border-top-color:var(--focus)}li.down{border-bottom-color:var(--focus)}
 .empty{color:var(--soft);margin-top:8px}
 #canvasbox{display:grid;gap:8px}
 #canvasbox label{display:flex;justify-content:space-between;align-items:center;gap:10px}
+
+#custombox{display:flex;align-items:center;justify-content:flex-end;gap:6px}
+#custombox input{width:76px;height:34px;border:1px solid var(--line);border-radius:6px;padding:0 6px}
 
 footer{grid-area:dock;background:var(--panel);border-top:1px solid var(--line);padding:10px 16px 12px;display:flex;gap:10px 22px;align-items:flex-start;min-height:118px}
 #tools{display:grid;gap:4px;flex:none}
