@@ -2,14 +2,16 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Paint balloon studio</title>
-<meta name="claude:search" content="A painting app where you throw paint balloons at a canvas with a slingshot gesture. Each balloon bursts into splashes, droplets and drips and stays an editable layer that can be changed, hidden, reordered or deleted. The canvas turns in 3D, and masking tape and stencils keep areas clean. Action painting and splatter art tool with replay, project files and PNG export.">
+<title>Splatelier</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23d3202a'><path d='M10.0 3.0C10.4 2.2 11.6 1.9 12.4 2.8C13.2 3.7 13.2 7.1 14.3 7.7C15.4 8.3 16.9 6.0 17.9 6.0C18.8 6.0 19.4 6.8 19.2 7.7C19.0 8.7 16.4 9.9 16.9 11.0C17.3 12.0 20.8 12.2 21.5 13.1C22.3 14.0 22.0 15.1 20.9 15.5C19.8 16.0 16.8 14.8 15.9 15.5C15.0 16.1 16.5 18.0 16.2 18.8C15.9 19.6 15.1 20.0 14.3 19.7C13.4 19.3 13.0 16.8 11.8 17.0C10.6 17.2 9.1 20.3 8.0 20.8C6.8 21.3 5.9 20.7 5.8 19.5C5.7 18.2 7.9 15.6 7.5 14.4C7.1 13.2 4.5 14.0 3.8 13.4C3.1 12.8 3.0 11.9 3.7 11.2C4.4 10.5 7.1 10.9 7.5 9.9C7.9 8.9 5.8 7.0 5.9 6.0C5.9 5.0 6.8 4.4 7.6 4.6C8.5 4.8 9.8 7.4 10.2 7.1C10.7 6.8 9.6 3.8 10.0 3.0z'/><circle cx='21.3' cy='6.2' r='1.5'/><circle cx='3.2' cy='20.8' r='1.2'/></svg>">
+<meta name="claude:search" content="Splatelier, a painting app where you throw paint balloons at a canvas with a slingshot gesture. Each balloon bursts into splashes, droplets and drips and stays an editable layer that can be changed, hidden, reordered or deleted. The canvas turns in 3D, and masking tape and stencils keep areas clean. Action painting and splatter art tool with replay, project files and PNG export.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
+  <div id="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.0 3.0C10.4 2.2 11.6 1.9 12.4 2.8C13.2 3.7 13.2 7.1 14.3 7.7C15.4 8.3 16.9 6.0 17.9 6.0C18.8 6.0 19.4 6.8 19.2 7.7C19.0 8.7 16.4 9.9 16.9 11.0C17.3 12.0 20.8 12.2 21.5 13.1C22.3 14.0 22.0 15.1 20.9 15.5C19.8 16.0 16.8 14.8 15.9 15.5C15.0 16.1 16.5 18.0 16.2 18.8C15.9 19.6 15.1 20.0 14.3 19.7C13.4 19.3 13.0 16.8 11.8 17.0C10.6 17.2 9.1 20.3 8.0 20.8C6.8 21.3 5.9 20.7 5.8 19.5C5.7 18.2 7.9 15.6 7.5 14.4C7.1 13.2 4.5 14.0 3.8 13.4C3.1 12.8 3.0 11.9 3.7 11.2C4.4 10.5 7.1 10.9 7.5 9.9C7.9 8.9 5.8 7.0 5.9 6.0C5.9 5.0 6.8 4.4 7.6 4.6C8.5 4.8 9.8 7.4 10.2 7.1C10.7 6.8 9.6 3.8 10.0 3.0z"/><circle cx="21.3" cy="6.2" r="1.5"/><circle cx="3.2" cy="20.8" r="1.2"/></svg><span>Splatelier</span></div>
   <input id="name" aria-label="Painting name" maxlength="80" spellcheck="false">
   <div class="group"><button id="new">New</button><button id="open">Open</button><button id="save" title="Ctrl+S">Save painting</button><button id="export">Picture or video</button></div>
   <div class="group"><button id="undo" title="Ctrl+Z">Undo</button><button id="redo" title="Ctrl+Shift+Z">Redo</button><button id="replay">Replay</button></div>
@@ -79,7 +81,7 @@
   <progress id="progress" max="1" value="0" aria-label="Video progress" hidden></progress></div>
   <div class="end"><button data-close>Cancel</button><button id="doexport" class="main">Save</button></div></dialog>
 
-<dialog id="d-help" aria-labelledby="t-help"><h2 id="t-help" tabindex="-1" autofocus>Guide</h2>
+<dialog id="d-help" aria-labelledby="t-help"><h2 id="t-help" tabindex="-1" autofocus>Splatelier guide</h2>
   <dl>
     <dt>Throw</dt><dd>Press where the balloon should land, pull back and let go. It flies away from your hand. A longer pull makes it land flatter and spray further to one side. A click throws it straight.</dd>
     <dt>Balloon settings</dt><dd>Strength: how far the paint sprays. Balloon size: how much paint is inside. Paint thickness: thin paint drips, thick paint stays in clumps. Balloon skin: soft bursts evenly, tough shoots a few jets.</dd>

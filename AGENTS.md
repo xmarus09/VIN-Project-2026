@@ -1,4 +1,4 @@
-# Notes for working on the code
+# Splatelier: notes for working on the code
 
 User documentation is in `README.md`. This file is for people and coding agents who change the app.
 
@@ -7,6 +7,8 @@ User documentation is in `README.md`. This file is for people and coding agents 
 Open `index.html` in a current Chrome, Edge or Firefox, or serve the folder from any static web host. Plain JavaScript and WebGL 2; nothing to install or build. The scripts are classic scripts that share one global scope and load in the order listed in `index.html`. The app must keep working from `file://`, so do not use `fetch` or ES modules.
 
 The typeface loads from Google Fonts; without a connection the system typeface is used.
+
+The app was called Paint balloon studio at first. The keys in the browser's storage (`paint-balloon:`), the repository name and the web address keep the old names on purpose, so that kept paintings and links go on working. The name and the splat sign are in the header and the tab icon in `index.html`.
 
 ## Hosting
 

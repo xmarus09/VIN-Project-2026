@@ -22,6 +22,8 @@ input[type=color]{width:44px;height:32px;padding:2px;border:1px solid var(--line
 
 header{grid-area:head;display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding:8px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
 .group{display:flex;gap:6px}
+#brand{height:26px;padding-right:20px;border-right:1px solid var(--line);display:flex;align-items:center;gap:6px;font-size:18px;font-weight:700;white-space:nowrap}
+#brand svg{width:26px;height:26px;fill:#d3202a}
 #name{flex:1 1 150px;max-width:340px;border:1px solid transparent;border-radius:6px;background:none;font-size:18px;font-weight:700;padding:4px 8px;margin-left:-8px;height:36px}
 #name:hover{border-color:var(--line)}
 #sound{margin-left:auto}#help{margin-left:-12px}
@@ -148,7 +150,7 @@ dt{font-weight:700}dd{margin:0}
 #note{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--panel);padding:10px 16px;border-radius:6px;opacity:0;transition:opacity .25s;pointer-events:none;max-width:90vw;z-index:5}
 #note.on{opacity:1}
 @media(max-width:860px){#pv{width:120px;height:80px}}
-@media(max-width:1080px){.sliders{grid-template-columns:1fr 1fr}header button{padding:0 9px}}
+@media(max-width:1080px){#brand{padding:0;border:0}#brand span{display:none}.sliders{grid-template-columns:1fr 1fr}header button{padding:0 9px}}
 @media(max-width:640px){dl{grid-template-columns:1fr;gap:4px}dd{margin-bottom:8px}footer{flex-wrap:wrap}#tools{display:flex}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 

@@ -1,4 +1,4 @@
-# Paint balloon studio
+# Splatelier
 
 Throw paint balloons at a canvas. Every balloon bursts in its own way, and you can still change each one later.
 
